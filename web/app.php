@@ -3,6 +3,7 @@
 use Symfony\Component\HttpFoundation\Request;
 
 $loader = require __DIR__ . '/../vendor/autoload.php';
+\Doctrine\Common\Annotations\AnnotationRegistry::registerLoader('class_exists');
 require_once __DIR__ . '/../app/AppKernel.php';
 
 $kernel = new AppKernel('prod', false);

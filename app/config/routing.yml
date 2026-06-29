@@ -2,3 +2,8 @@ homepage:
     path: /
     defaults:
         _controller: AppBundle:Default:index
+
+doctrine_test:
+    path: /doctrine
+    defaults:
+        _controller: AppBundle:Default:doctrine
