@@ -22,4 +22,12 @@ class DefaultController extends Controller
         $pages = $em->getRepository('AppBundle:Page')->findAll();
         return new Response('Doctrine OK — ' . count($pages) . ' page(s) in DB');
     }
+
+    public function redisAction()
+    {
+        $client = new \Predis\Client(['scheme' => 'tcp', 'host' => 'redis', 'port' => 6379]);
+        $client->set('specimen56:ping', 'PONG');
+        $value = $client->get('specimen56:ping');
+        return new Response('Redis OK — ' . $value);
+    }
 }
