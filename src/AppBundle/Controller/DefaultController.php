@@ -23,6 +23,18 @@ class DefaultController extends Controller
         return new Response('Doctrine OK — ' . count($pages) . ' page(s) in DB');
     }
 
+    public function rabbitmqAction()
+    {
+        $conn = new \PhpAmqpLib\Connection\AMQPStreamConnection('rabbitmq', 5672, 'guest', 'guest');
+        $channel = $conn->channel();
+        $channel->queue_declare('specimen56', false, false, false, false);
+        $msg = new \PhpAmqpLib\Message\AMQPMessage('Hello BSS 2016');
+        $channel->basic_publish($msg, '', 'specimen56');
+        $channel->close();
+        $conn->close();
+        return new Response('RabbitMQ OK — message published');
+    }
+
     public function redisAction()
     {
         $client = new \Predis\Client(['scheme' => 'tcp', 'host' => 'redis', 'port' => 6379]);

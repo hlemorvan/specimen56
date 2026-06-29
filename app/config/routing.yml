@@ -12,3 +12,8 @@ redis_test:
     path: /redis
     defaults:
         _controller: AppBundle:Default:redis
+
+rabbitmq_test:
+    path: /rabbitmq
+    defaults:
+        _controller: AppBundle:Default:rabbitmq

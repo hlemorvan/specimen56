@@ -9,7 +9,7 @@ RUN echo "deb http://archive.debian.org/debian jessie main" > /etc/apt/sources.l
     && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN docker-php-ext-install pdo_mysql
+RUN docker-php-ext-install pdo_mysql bcmath sockets
 
 COPY php.ini /usr/local/etc/php/conf.d/app.ini
 

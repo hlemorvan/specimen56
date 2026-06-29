@@ -4,6 +4,11 @@ services:
   redis:
     image: redis:3.0
 
+  rabbitmq:
+    image: rabbitmq:3.6-management
+    ports:
+      - "15672:15672"
+
   mysql:
     image: mysql:5.7
     environment:

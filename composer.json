@@ -5,7 +5,8 @@
         "symfony/symfony": "2.8.*",
         "doctrine/doctrine-bundle": "~1.6",
         "doctrine/orm": "~2.5",
-        "predis/predis": "~1.1"
+        "predis/predis": "~1.1",
+        "php-amqplib/php-amqplib": "~2.6"
     },
     "autoload": {
         "psr-4": { "AppBundle\\": "src/AppBundle/" },
