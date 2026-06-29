@@ -3,9 +3,29 @@
 {% block title %}Specimen 56 — Stack BSS 2016{% endblock %}
 
 {% block body %}
-<h1>Specimen 56</h1>
-<ul>
-    <li>Symfony {{ symfony_version }}</li>
-    <li>PHP {{ php_version }}</li>
-</ul>
+<h1>Specimen 56 <small>Stack PHP legacy ~2016</small></h1>
+<div class="row">
+    <div class="col-md-6">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">Stack</h3></div>
+            <ul class="list-group">
+                <li class="list-group-item">PHP {{ php_version }}</li>
+                <li class="list-group-item">Symfony {{ symfony_version }}</li>
+                <li class="list-group-item">jQuery 1.12.4</li>
+                <li class="list-group-item">Bootstrap 3.3.7</li>
+            </ul>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">Services</h3></div>
+            <ul class="list-group">
+                <li class="list-group-item"><a href="/doctrine">Doctrine / MySQL</a></li>
+                <li class="list-group-item"><a href="/redis">Redis</a></li>
+                <li class="list-group-item"><a href="/rabbitmq">RabbitMQ</a></li>
+                <li class="list-group-item"><a href="/elasticsearch">Elasticsearch</a></li>
+            </ul>
+        </div>
+    </div>
+</div>
 {% endblock %}
