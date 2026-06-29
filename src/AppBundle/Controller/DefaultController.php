@@ -9,6 +9,9 @@ class DefaultController extends Controller
 {
     public function indexAction()
     {
-        return new Response('Symfony ' . \Symfony\Component\HttpKernel\Kernel::VERSION . ' / PHP ' . PHP_VERSION);
+        return $this->render('AppBundle:Default:index.html.twig', [
+            'symfony_version' => \Symfony\Component\HttpKernel\Kernel::VERSION,
+            'php_version'     => PHP_VERSION,
+        ]);
     }
 }
