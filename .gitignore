@@ -1,5 +1,7 @@
 vendor/
 var/
 data/
+app/cache/*
+app/logs/*
 *.log
 .env.local

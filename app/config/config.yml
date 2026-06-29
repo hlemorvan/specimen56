@@ -1,0 +1,6 @@
+framework:
+    secret: specimen56secret
+    router:
+        resource: "%kernel.root_dir%/config/routing.yml"
+    session:
+        handler_id: ~
