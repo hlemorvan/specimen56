@@ -23,6 +23,15 @@ class DefaultController extends Controller
         return new Response('Doctrine OK — ' . count($pages) . ' page(s) in DB');
     }
 
+    public function elasticsearchAction()
+    {
+        $client = \Elasticsearch\ClientBuilder::create()
+            ->setHosts(['elasticsearch:9200'])
+            ->build();
+        $info = $client->info();
+        return new Response('Elasticsearch OK — v' . $info['version']['number']);
+    }
+
     public function rabbitmqAction()
     {
         $conn = new \PhpAmqpLib\Connection\AMQPStreamConnection('rabbitmq', 5672, 'guest', 'guest');

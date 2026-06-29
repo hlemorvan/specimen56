@@ -17,3 +17,8 @@ rabbitmq_test:
     path: /rabbitmq
     defaults:
         _controller: AppBundle:Default:rabbitmq
+
+elasticsearch_test:
+    path: /elasticsearch
+    defaults:
+        _controller: AppBundle:Default:elasticsearch
