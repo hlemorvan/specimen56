@@ -1,0 +1,5 @@
+vendor/
+var/
+data/
+*.log
+.env.local
