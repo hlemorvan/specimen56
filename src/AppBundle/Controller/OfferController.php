@@ -51,9 +51,37 @@ class OfferController extends Controller
             $em->persist($offer);
             $em->flush();
             $this->getRedis()->del(array(self::CACHE_KEY));
+            $this->indexOffer($offer);
             return $this->redirectToRoute('offer_show', array('id' => $offer->getId()));
         }
 
         return $this->render('AppBundle:Offer:new.html.twig', array('form' => $form->createView()));
+    }
+
+    private function getEsClient()
+    {
+        return \Elasticsearch\ClientBuilder::create()
+            ->setHosts(array('elasticsearch:9200'))
+            ->build();
+    }
+
+    private function indexOffer(Offer $offer)
+    {
+        try {
+            $this->getEsClient()->index(array(
+                'index' => 'specimen56',
+                'type'  => 'offer',
+                'id'    => $offer->getId(),
+                'body'  => array(
+                    'name'        => $offer->getName(),
+                    'description' => $offer->getDescription(),
+                    'price'       => (float) $offer->getPrice(),
+                    'type'        => $offer->getType(),
+                    'active'      => $offer->isActive(),
+                ),
+            ));
+        } catch (\Exception $e) {
+            // Indexation non bloquante
+        }
     }
 }
