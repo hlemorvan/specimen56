@@ -1,0 +1,215 @@
+= Specimen 56
+:toc: left
+:toc-title: Sommaire
+:toclevels: 2
+:sectnums:
+:icons: font
+:imagesdir: screenshots
+:source-highlighter: rouge
+:lang: fr
+:revdate: 2026-06-30
+:revnumber: 1.0
+
+image:https://img.shields.io/badge/PHP-5.6-blue[PHP 5.6]
+image:https://img.shields.io/badge/Symfony-2.8-black[Symfony 2.8]
+image:https://img.shields.io/badge/licence-GPLv3-blue[Licence GPLv3]
+image:https://img.shields.io/badge/stack-2016-orange[Stack 2016]
+
+'''
+
+*Specimen 56* est un **environnement Docker reproductible** qui reconstitue fidèlement une stack PHP legacy de 2016 dans un contexte de BSS _(Business Support System)_ télécom.
+L'application — un gestionnaire d'offres, de clients et d'abonnements — est volontairement simple : elle sert d'**objet d'étude**, pas de produit.
+
+Son but : vous donner une base concrète pour explorer le paysage technique du PHP legacy 5.6,
+évaluer des outils de migration, mesurer une dette technique réelle, ou simplement comprendre
+comment ces systèmes fonctionnaient.
+
+== Pourquoi ce projet ?
+
+La majorité des grandes bases de code PHP en production en France date des années 2010.
+Les applications de gestion (ERP, CRM, BSS, facturation) ont souvent été construites sur des
+frameworks comme Symfony 2.x et PHP 5.x, et n'ont jamais été migrées.
+
+Specimen 56 reproduit ce contexte de manière isolée et contrôlée pour permettre de :
+
+* **Explorer le paysage** — comprendre les idiomes de l'époque (annotations Doctrine, FormTypes Symfony 2.8, Twig 1.x, jQuery 1.12) sans avoir à exhumer un vrai projet de production
+* **Tester des outils de migration** — Rector, PHP-CS-Fixer, PHPStan, outils de modernisation de templates, etc., sur une codebase volontairement archaïque mais structurée
+* **Mesurer la dette technique** — le projet est intentionnellement laissé sans tests, sans typage, avec des pratiques d'époque ; il constitue une cible réaliste pour des audits d'outils statiques
+* **Former des équipes** — avoir un terrain d'entraînement qui casse de manière prévisible et documentée
+
+[NOTE]
+====
+Ce projet est un **specimen**, pas un modèle à suivre.
+La stack est figée à 2016 intentionnellement.
+Aucune modernisation n'est appliquée au code applicatif.
+====
+
+== La stack 2016
+
+[cols="1,1,2", options="header"]
+|===
+| Composant | Version | Rôle
+
+| PHP-FPM | 5.6 (Debian Jessie) | Moteur d'exécution
+| Symfony | 2.8.* | Framework MVC
+| Doctrine ORM | ~2.5 | Persistance MySQL (annotations)
+| Twig | 1.x | Templates HTML
+| MySQL | 5.7 | Base de données principale
+| Redis | 3.0 | Cache listing offres (TTL 60s)
+| RabbitMQ | 3.6 | Messagerie événementielle (topic exchange)
+| Elasticsearch | 2.4 | Recherche plein texte (multi-match)
+| jQuery | 1.12.4 | Frontend AJAX
+| Bootstrap | 3.3.7 | Interface utilisateur
+| nginx | 1.10 | Reverse proxy / serveur statique
+|===
+
+Tout tourne dans **Docker Compose** — aucune dépendance sur l'hôte hormis Docker.
+
+== L'application
+
+Le périmètre fonctionnel couvre les trois entités fondamentales d'un BSS télécom minimal :
+
+* **Offres** — catalogue de forfaits Mobile, Box et Fixe avec tarifs mensuels
+* **Clients** — fiches abonnés avec historique
+* **Abonnements** — liaison client/offre avec suivi de statut (En attente / Actif / Suspendu)
+
+Chaque écriture déclenche en arrière-plan : invalidation du cache Redis, indexation Elasticsearch,
+publication d'un événement RabbitMQ. Ce sont les trois patterns d'intégration les plus courants
+dans les BSS de l'époque.
+
+=== Tableau de bord
+
+image::dashboard.png[Tableau de bord — compteurs et derniers abonnements, 780]
+
+=== Catalogue d'offres (avec cache Redis)
+
+image::offres-liste.png[Catalogue d'offres, 780]
+
+=== Fiche client et historique des abonnements
+
+image::client-detail.png[Fiche client avec abonnements, 780]
+
+=== Liste des abonnements
+
+image::abonnements-liste.png[Liste des abonnements, 780]
+
+=== Recherche Elasticsearch (AJAX jQuery)
+
+image::recherche.png[Recherche plein texte, 780]
+
+== Démarrage rapide
+
+=== Prérequis
+
+* Docker ≥ 20
+* Docker Compose ≥ 2
+* GNU Make
+
+=== Premier lancement
+
+[source,bash]
+----
+# 1. Construire l'image PHP 5.6 (Debian Jessie archivé)
+docker compose build php
+
+# 2. Démarrer les 6 services
+docker compose up -d
+
+# 3. Installer les dépendances (Composer 2.2 LTS)
+make install
+
+# 4. Créer le schéma et charger les données de démo
+make fixtures
+
+# 5. Indexer les offres dans Elasticsearch
+make index-offers
+----
+
+L'application est disponible sur http://localhost:8080/
+
+[NOTE]
+====
+La construction de l'image PHP prend une à deux minutes au premier lancement :
+les dépôts Debian Jessie sont archivés sur `archive.debian.org`.
+====
+
+=== Commandes disponibles
+
+[source,bash]
+----
+make up            # Démarrer les conteneurs
+make down          # Arrêter les conteneurs
+make shell         # Ouvrir un shell dans le conteneur PHP
+make install       # Composer install + permissions cache
+make fixtures      # Réinitialiser la BDD avec les données de démo
+make index-offers  # Réindexer toutes les offres dans Elasticsearch
+make logs          # Suivre les logs de tous les services
+make ps            # Afficher le statut des conteneurs
+----
+
+== Accès aux services
+
+[cols="1,2", options="header"]
+|===
+| Service | URL
+
+| Application web | http://localhost:8080/
+| RabbitMQ management | http://localhost:15672/ (guest / guest)
+|===
+
+MySQL, Redis et Elasticsearch ne sont accessibles que depuis le réseau Docker interne.
+
+== Ce qui rend ce code daté
+
+Voici une sélection non exhaustive des pratiques archaïques présentes dans cette base de code —
+les mêmes que vous trouverez dans un vrai projet legacy :
+
+* Annotations Doctrine en commentaires PHPDoc (`@ORM\Column`) — pas d'attributs PHP 8
+* Types de formulaire Symfony par alias string (`'text'`, `'entity'`) — dépréciés en Symfony 3
+* Pas de `declare(strict_types=1)` — PHP 5.6 ne le supportait pas
+* Pas d'injection de dépendances — accès direct aux services via `$this->getContainer()->get(...)`
+* Pas de tests unitaires ni fonctionnels
+* Mots de passe en clair dans la configuration (`root/root`)
+* Cache invalidé manuellement (pas d'event dispatcher)
+* `serialize()` / `unserialize()` des entités Doctrine dans Redis
+* `AnnotationRegistry::registerLoader('class_exists')` nécessaire en entrypoint
+* Assets statiques sans versionning (pas de cache-busting)
+
+Ces points constituent autant de cibles pour des outils comme Rector, PHPStan, ou une analyse de dette.
+
+== Documentation
+
+Trois documentations AsciiDoc sont fournies avec le projet, chacune disponible en PDF dans `doc-pdf/` :
+
+[cols="2,1,3", options="header"]
+|===
+| Document | PDF | Public cible
+
+| link:doc-utilisateurs/index.adoc[Documentation utilisateur]
+| link:doc-pdf/specimen56-utilisateurs.pdf[specimen56-utilisateurs.pdf]
+| Opérateurs et commerciaux utilisant l'interface web
+
+| link:doc-programmeurs/index.adoc[Documentation programmeurs]
+| link:doc-pdf/specimen56-programmeurs.pdf[specimen56-programmeurs.pdf]
+| Développeurs PHP/Symfony contribuant au projet
+
+| link:doc-devops/index.adoc[Documentation DevOps]
+| link:doc-pdf/specimen56-devops.pdf[specimen56-devops.pdf]
+| Ingénieurs systèmes gérant l'infrastructure Docker
+|===
+
+== Licence
+
+Ce projet est distribué sous licence **GNU General Public License v3.0**.
+
+Vous êtes libre de l'utiliser, le modifier et le redistribuer selon les termes de cette licence.
+Voir le fichier link:LICENSE[LICENSE] pour le texte complet.
+
+----
+Copyright (C) 2026  Specimen 56 Contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+----
