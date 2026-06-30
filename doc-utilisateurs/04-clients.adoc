@@ -1,5 +1,6 @@
 [[clients]]
 = Gestion des clients
+:imagesdir: screenshots
 
 Le module *Clients* centralise les dossiers des abonnés.
 Chaque client peut détenir plusieurs abonnements à des offres différentes.

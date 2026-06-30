@@ -1,5 +1,6 @@
 [[recherche]]
 = Recherche d'offres
+:imagesdir: screenshots
 
 Le module *Recherche* permet de retrouver rapidement une offre dans le catalogue grâce à un moteur de recherche plein texte propulsé par **Elasticsearch**.
 

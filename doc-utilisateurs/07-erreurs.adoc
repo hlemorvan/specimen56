@@ -1,5 +1,6 @@
 [[erreurs]]
 = Erreurs et résolution de problèmes
+:imagesdir: screenshots
 
 Ce chapitre décrit les messages d'erreur les plus courants rencontrés dans Specimen 56 et explique comment les résoudre.
 

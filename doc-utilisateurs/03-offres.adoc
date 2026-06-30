@@ -1,5 +1,6 @@
 [[offres]]
 = Gestion des offres
+:imagesdir: screenshots
 
 Le module *Offres* gère le catalogue commercial.
 Chaque offre représente un produit commercialisable (forfait mobile, box internet ou ligne fixe) avec son tarif mensuel.

@@ -1,5 +1,6 @@
 [[abonnements]]
 = Gestion des abonnements
+:imagesdir: screenshots
 
 Le module *Abonnements* matérialise la relation commerciale entre un client et une offre.
 Un client peut avoir plusieurs abonnements simultanés (par exemple une Box et un forfait Mobile).

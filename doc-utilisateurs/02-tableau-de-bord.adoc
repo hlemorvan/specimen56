@@ -1,5 +1,6 @@
 [[tableau-de-bord]]
 = Tableau de bord
+:imagesdir: screenshots
 
 Le tableau de bord est la page d'accueil de Specimen 56.
 Il offre une vue instantanée de l'activité de la plateforme.
