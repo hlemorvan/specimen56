@@ -4,14 +4,32 @@ namespace AppBundle\Controller;
 
 use AppBundle\Entity\Offer;
 use AppBundle\Form\OfferType;
+use Predis\Client as RedisClient;
 use Symfony\Bundle\FrameworkBundle\Controller\Controller;
 use Symfony\Component\HttpFoundation\Request;
 
 class OfferController extends Controller
 {
+    const CACHE_KEY = 'offers:list';
+    const CACHE_TTL = 60;
+
+    private function getRedis()
+    {
+        return new RedisClient(array('scheme' => 'tcp', 'host' => 'redis', 'port' => 6379));
+    }
+
     public function indexAction()
     {
-        $offers = $this->getDoctrine()->getRepository('AppBundle:Offer')->findAll();
+        $redis = $this->getRedis();
+        $cached = $redis->get(self::CACHE_KEY);
+
+        if ($cached !== null) {
+            $offers = unserialize($cached);
+        } else {
+            $offers = $this->getDoctrine()->getRepository('AppBundle:Offer')->findAll();
+            $redis->setex(self::CACHE_KEY, self::CACHE_TTL, serialize($offers));
+        }
+
         return $this->render('AppBundle:Offer:index.html.twig', array('offers' => $offers));
     }
 
@@ -32,6 +50,7 @@ class OfferController extends Controller
             $em = $this->getDoctrine()->getManager();
             $em->persist($offer);
             $em->flush();
+            $this->getRedis()->del(array(self::CACHE_KEY));
             return $this->redirectToRoute('offer_show', array('id' => $offer->getId()));
         }
 
