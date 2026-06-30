@@ -131,7 +131,16 @@ docker compose logs php
 [[monitoring-rabbitmq]]
 == Monitoring RabbitMQ
 
-image::rabbitmq-overview.png[Vue d'ensemble RabbitMQ, 800]
+.État du broker (rabbitmqadmin list queues)
+[source]
+----
++------------+----------+-----------+---------+
+|    name    | messages | consumers | durable |
++------------+----------+-----------+---------+
+| bss.test   | 1        | 0         | True    |
+| specimen56 | 1        | 0         | False   |
++------------+----------+-----------+---------+
+----
 
 === Console de management
 
@@ -159,7 +168,20 @@ URL : http://localhost:15672/ — Credentials : `guest` / `guest`
 | > 80% du total alloué
 |===
 
-image::rabbitmq-exchanges.png[Exchanges RabbitMQ, 800]
+.Exchanges déclarés (rabbitmqadmin list exchanges)
+[source]
+----
++--------------------+---------+---------+
+|        name        |  type   | durable |
++--------------------+---------+---------+
+| (default)          | direct  | True    |
+| amq.direct         | direct  | True    |
+| amq.fanout         | fanout  | True    |
+| amq.headers        | headers | True    |
+| amq.topic          | topic   | True    |
+| bss                | topic   | True    |  <-- exchange applicatif
++--------------------+---------+---------+
+----
 
 === API de monitoring RabbitMQ
 

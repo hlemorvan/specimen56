@@ -8,7 +8,6 @@
 :chapter-label: Chapitre
 :lang: fr
 :encoding: utf-8
-:imagesdir: screenshots
 :icons: font
 :source-highlighter: rouge
 :experimental:

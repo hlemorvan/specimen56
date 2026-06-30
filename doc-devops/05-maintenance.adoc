@@ -148,7 +148,16 @@ docker compose exec php curl -s http://elasticsearch:9200/specimen56/offer/1
 [[maintenance-rabbitmq]]
 == RabbitMQ
 
-image::rabbitmq-queues.png[Queues RabbitMQ, 800]
+.Queues actives (rabbitmqadmin list queues)
+[source]
+----
++------------+----------+-----------+---------+
+|    name    | messages | consumers | durable |
++------------+----------+-----------+---------+
+| bss.test   | 1        | 0         | True    |
+| specimen56 | 1        | 0         | False   |
++------------+----------+-----------+---------+
+----
 
 === Interface de management
 

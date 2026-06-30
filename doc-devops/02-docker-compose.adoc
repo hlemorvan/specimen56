@@ -179,7 +179,23 @@ TTL offers:list
 * Credentials par défaut : `guest` / `guest`
 * Console de management : http://localhost:15672/
 
-image::rabbitmq-overview.png[Console RabbitMQ overview, 800]
+.Exchanges déclarés (rabbitmqctl list_exchanges)
+[source]
+----
++--------------------+---------+---------+-------------+
+|        name        |  type   | durable | auto_delete |
++--------------------+---------+---------+-------------+
+|                    | direct  | True    | False       |
+| amq.direct         | direct  | True    | False       |
+| amq.fanout         | fanout  | True    | False       |
+| amq.headers        | headers | True    | False       |
+| amq.match          | headers | True    | False       |
+| amq.rabbitmq.log   | topic   | True    | False       |
+| amq.rabbitmq.trace | topic   | True    | False       |
+| amq.topic          | topic   | True    | False       |
+| bss                | topic   | True    | False       |  <-- exchange applicatif
++--------------------+---------+---------+-------------+
+----
 
 === Exchange déclaré par l'application
 
