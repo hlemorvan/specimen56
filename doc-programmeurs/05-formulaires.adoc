@@ -1,0 +1,197 @@
+[[formulaires]]
+= Formulaires Symfony 2.8
+
+[[form-types]]
+== Principes des FormTypes en Symfony 2.8
+
+En Symfony 2.8, les types de champs sont référencés par leur **alias string** (pas par leur classe FQCN).
+Cette syntaxe est dépréciée en Symfony 3.0+ mais obligatoire en 2.8 pour rester idiomatique à l'époque.
+
+[source,php]
+----
+// Symfony 2.8 — syntaxe correcte
+$builder->add('name', 'text');
+$builder->add('type', 'choice', array('choices' => array(...)));
+$builder->add('customer', 'entity', array('class' => 'AppBundle:Customer'));
+
+// Symfony 3+ — syntaxe FQCN (NE PAS UTILISER dans ce projet)
+$builder->add('name', TextType::class);
+$builder->add('customer', EntityType::class, array('class' => Customer::class));
+----
+
+Tous les types doivent implémenter `getName()` retournant l'alias unique du type :
+
+[source,php]
+----
+public function getName() { return 'offer'; }
+----
+
+[[offertype]]
+== OfferType
+
+[source,php]
+----
+class OfferType extends AbstractType
+{
+    public function buildForm(FormBuilderInterface $builder, array $options)
+    {
+        $builder
+            ->add('name',        'text')
+            ->add('description', 'textarea')
+            ->add('price',       'money', array('currency' => 'EUR'))
+            ->add('type', 'choice', array(
+                'choices' => array(
+                    // IMPORTANT : en Symfony 2.8, format par défaut =
+                    // clé = valeur stockée, valeur = label affiché
+                    Offer::TYPE_MOBILE => 'Mobile',
+                    Offer::TYPE_BOX    => 'Box',
+                    Offer::TYPE_FIXE   => 'Fixe',
+                ),
+            ))
+            ->add('active', 'checkbox', array('required' => false))
+        ;
+    }
+
+    public function configureOptions(OptionsResolver $resolver)
+    {
+        $resolver->setDefaults(array('data_class' => 'AppBundle\Entity\Offer'));
+    }
+
+    public function getName() { return 'offer'; }
+}
+----
+
+[[choices-convention]]
+=== Convention des choices en Symfony 2.8
+
+[WARNING]
+====
+La convention `choices` en Symfony 2.8 (sans `choices_as_values`) est :
+
+* **Clé** → valeur soumise par le formulaire / stockée en base
+* **Valeur** → label affiché à l'utilisateur
+
+[source,php]
+----
+// CORRECT pour Symfony 2.8
+'choices' => array(
+    'mobile' => 'Mobile',  // clé 'mobile' soumis, label 'Mobile' affiché
+    'box'    => 'Box',
+)
+
+// INCORRECT (Symfony 3+ / choices_as_values)
+'choices' => array(
+    'Mobile' => 'mobile',
+)
+----
+
+Le HTML généré sera :
+[source,html]
+----
+<option value="mobile">Mobile</option>
+<option value="box">Box</option>
+----
+
+Ce comportement est inversé en Symfony 3+ (`choices_as_values: true` par défaut).
+====
+
+[[subscriptiontype]]
+== SubscriptionType — champ entity
+
+Le type `entity` sélectionne des entités Doctrine dans une liste déroulante.
+
+[source,php]
+----
+->add('customer', 'entity', array(
+    'class'        => 'AppBundle:Customer',
+    'choice_label' => 'fullName',   // appelle getFullName() sur chaque Customer
+))
+->add('offer', 'entity', array(
+    'class'        => 'AppBundle:Offer',
+    'choice_label' => 'name',       // appelle getName() sur chaque Offer
+))
+->add('status', 'choice', array(
+    'choices' => array(
+        Subscription::STATUS_PENDING   => 'En attente',
+        Subscription::STATUS_ACTIVE    => 'Actif',
+        Subscription::STATUS_SUSPENDED => 'Suspendu',
+    ),
+))
+----
+
+`choice_label` peut être :
+
+* Un **nom de propriété** → Symfony appelle le getter correspondant.
+* Un **callable** → `'choice_label' => function($entity) { return $entity->getFullName(); }`.
+
+[[form-handling]]
+== Cycle de vie d'un formulaire dans le contrôleur
+
+[source,php]
+----
+public function newAction(Request $request)
+{
+    $offer = new Offer();
+
+    // 1. Créer le formulaire lié à l'entité
+    $form = $this->createForm(new OfferType(), $offer);
+
+    // 2. Lier les données POST/GET à l'entité (si requête soumise)
+    $form->handleRequest($request);
+
+    // 3. Valider (seulement si soumis — handleRequest a détecté POST)
+    if ($form->isValid()) {
+        $em = $this->getDoctrine()->getManager();
+        $em->persist($offer);   // 4. Enregistrer l'entité
+        $em->flush();           // 5. Écrire en base
+        return $this->redirectToRoute('offer_show', array('id' => $offer->getId()));
+    }
+
+    // 6. Rendre le formulaire (vide au GET, avec erreurs au POST invalide)
+    return $this->render('AppBundle:Offer:new.html.twig', array(
+        'form' => $form->createView(),
+    ));
+}
+----
+
+[NOTE]
+====
+En Symfony 2.8, `$form->isValid()` retourne `false` si le formulaire n'est pas soumis,
+donc le test `$form->isSubmitted() && $form->isValid()` est facultatif (mais recommandé pour clarté).
+En Symfony 3+, `isValid()` sans `isSubmitted()` lève une exception.
+====
+
+[[form-template]]
+== Rendu dans Twig
+
+[source,twig]
+----
+{{ form_start(form, {'attr': {'class': 'form-horizontal'}}) }}
+
+{% for field in form %}
+<div class="form-group">
+    {{ form_label(field, null, {'label_attr': {'class': 'col-sm-3 control-label'}}) }}
+    <div class="col-sm-9">
+        {{ form_widget(field, {'attr': {'class': 'form-control'}}) }}
+    </div>
+</div>
+{% endfor %}
+
+<div class="form-group">
+    <div class="col-sm-offset-3 col-sm-9">
+        <button type="submit" class="btn btn-success">Créer</button>
+    </div>
+</div>
+
+{{ form_end(form) }}
+----
+
+L'itération `{% for field in form %}` parcourt tous les champs du formulaire dans l'ordre de déclaration dans `buildForm()`.
+
+[[ajouter-formulaire]]
+== Ajouter un nouveau formulaire
+
+. Créer `src/AppBundle/Form/MonEntiteType.php` étendant `AbstractType`.
+. Implémenter `buildForm()`, `configureOptions()`, `getName()`.
+. Dans le contrôleur : `$this->createForm(new MonEntiteType(), $entite)`.
+. Créer le template avec `form_start`, `form_widget`, `form_end`.

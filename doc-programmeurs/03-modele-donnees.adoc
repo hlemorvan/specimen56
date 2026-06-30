@@ -1,0 +1,243 @@
+[[modele-donnees]]
+= Modèle de données
+
+[[diagramme-er]]
+== Diagramme entité-relation
+
+[source]
+----
+  ┌──────────────┐          ┌──────────────────┐          ┌────────────┐
+  │   customer   │          │   subscription   │          │   offer    │
+  ├──────────────┤          ├──────────────────┤          ├────────────┤
+  │ id (PK)      │◄────┐    │ id (PK)          │    ┌────►│ id (PK)    │
+  │ last_name    │     └────│ customer_id (FK) │    │    │ name       │
+  │ first_name   │          │ offer_id (FK)    │────┘    │ description│
+  │ email        │          │ start_date       │         │ price      │
+  │ phone        │          │ status           │         │ type       │
+  │ created_at   │          └──────────────────┘         │ active     │
+  └──────────────┘                                       └────────────┘
+
+  Cardinalités :
+  customer 1 ──< subscription >── 1 offer
+  (un client peut avoir plusieurs abonnements, une offre peut être souscrite plusieurs fois)
+----
+
+[[entite-offer]]
+== Entité Offer
+
+Fichier : `src/AppBundle/Entity/Offer.php`
+
+[source,php]
+----
+/**
+ * @ORM\Entity
+ * @ORM\Table(name="offer")
+ */
+class Offer
+{
+    const TYPE_MOBILE = 'mobile';
+    const TYPE_BOX    = 'box';
+    const TYPE_FIXE   = 'fixe';
+
+    /** @ORM\Id @ORM\GeneratedValue @ORM\Column(type="integer") */
+    private $id;
+
+    /** @ORM\Column(type="string", length=255) */
+    private $name;
+
+    /** @ORM\Column(type="text") */
+    private $description;
+
+    /** @ORM\Column(type="decimal", precision=8, scale=2) */
+    private $price;
+
+    /** @ORM\Column(type="string", length=20) */
+    private $type;
+
+    /** @ORM\Column(type="boolean") */
+    private $active;
+}
+----
+
+.Colonnes SQL générées
+[cols="1,1,1,2", options="header"]
+|===
+| Colonne | Type SQL | Nullable | Notes
+
+| `id` | INT AUTO_INCREMENT | Non | Clé primaire
+| `name` | VARCHAR(255) | Non | —
+| `description` | LONGTEXT | Non | —
+| `price` | DECIMAL(8,2) | Non | Retourné comme string par PDO
+| `type` | VARCHAR(20) | Non | Valeur parmi les constantes TYPE_*
+| `active` | TINYINT(1) | Non | Booléen MySQL
+|===
+
+[WARNING]
+====
+`$price` est de type `decimal` Doctrine, ce qui correspond à `DECIMAL(8,2)` en SQL.
+PDO retourne les valeurs DECIMAL comme des **chaînes de caractères** PHP.
+Lors de l'indexation Elasticsearch, un cast explicite `(float)` est nécessaire :
+[source,php]
+----
+'price' => (float) $offer->getPrice(),
+----
+====
+
+[[entite-customer]]
+== Entité Customer
+
+Fichier : `src/AppBundle/Entity/Customer.php`
+
+[source,php]
+----
+/**
+ * @ORM\Entity
+ * @ORM\Table(name="customer")
+ */
+class Customer
+{
+    /** @ORM\Column(type="string", length=255, unique=true) */
+    private $email;
+
+    /** @ORM\Column(type="datetime") */
+    private $createdAt;
+
+    /**
+     * @ORM\OneToMany(targetEntity="Subscription", mappedBy="customer")
+     */
+    private $subscriptions;
+
+    public function __construct()
+    {
+        $this->createdAt     = new \DateTime();
+        $this->subscriptions = new ArrayCollection();
+    }
+
+    // Méthode calculée — non persistée en base
+    public function getFullName()
+    {
+        return $this->firstName . ' ' . $this->lastName;
+    }
+}
+----
+
+.Points notables
+* `email` est marqué `unique=true` → contrainte UNIQUE en SQL.
+* `createdAt` est initialisé dans le constructeur → jamais NULL.
+* `subscriptions` est une `ArrayCollection` Doctrine → collection lazy-loadée.
+* `getFullName()` est une méthode calculée utilisable directement dans Twig (`{{ customer.fullName }}`).
+
+[[entite-subscription]]
+== Entité Subscription
+
+Fichier : `src/AppBundle/Entity/Subscription.php`
+
+[source,php]
+----
+/**
+ * @ORM\Entity
+ * @ORM\Table(name="subscription")
+ */
+class Subscription
+{
+    const STATUS_PENDING   = 'pending';
+    const STATUS_ACTIVE    = 'active';
+    const STATUS_SUSPENDED = 'suspended';
+
+    /**
+     * @ORM\ManyToOne(targetEntity="Customer", inversedBy="subscriptions")
+     * @ORM\JoinColumn(nullable=false)
+     */
+    private $customer;
+
+    /**
+     * @ORM\ManyToOne(targetEntity="Offer")
+     * @ORM\JoinColumn(nullable=false)
+     */
+    private $offer;
+
+    /** @ORM\Column(type="datetime") */
+    private $startDate;
+
+    /** @ORM\Column(type="string", length=20) */
+    private $status;
+
+    public function __construct()
+    {
+        $this->startDate = new \DateTime();
+        $this->status    = self::STATUS_PENDING;
+    }
+}
+----
+
+.Associations Doctrine
+[cols="1,1,2", options="header"]
+|===
+| Champ | Annotation | Comportement
+
+| `$customer`
+| `@ManyToOne` avec `inversedBy="subscriptions"`
+| Côté propriétaire de la relation. Génère une colonne `customer_id FK`.
+Charge `Customer` à la demande (lazy loading).
+
+| `$offer`
+| `@ManyToOne` sans `inversedBy`
+| Relation unidirectionnelle. Génère `offer_id FK`.
+`Offer` n'a pas de collection de souscriptions.
+|===
+
+[[schema-sql]]
+== Schéma SQL final
+
+[source,sql]
+----
+CREATE TABLE customer (
+    id         INT AUTO_INCREMENT NOT NULL,
+    last_name  VARCHAR(100) NOT NULL,
+    first_name VARCHAR(100) NOT NULL,
+    email      VARCHAR(255) NOT NULL UNIQUE,
+    phone      VARCHAR(20) DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE offer (
+    id          INT AUTO_INCREMENT NOT NULL,
+    name        VARCHAR(255) NOT NULL,
+    description LONGTEXT NOT NULL,
+    price       DECIMAL(8,2) NOT NULL,
+    type        VARCHAR(20) NOT NULL,
+    active      TINYINT(1) NOT NULL,
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE subscription (
+    id          INT AUTO_INCREMENT NOT NULL,
+    customer_id INT NOT NULL,
+    offer_id    INT NOT NULL,
+    start_date  DATETIME NOT NULL,
+    status      VARCHAR(20) NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY (customer_id) REFERENCES customer(id),
+    FOREIGN KEY (offer_id)    REFERENCES offer(id)
+);
+----
+
+[[ajouter-entite]]
+== Ajouter une nouvelle entité
+
+. Créer `src/AppBundle/Entity/MonEntite.php` avec les annotations `@ORM\Entity` et `@ORM\Table`.
+. Ajouter le mapping dans toute entité liée (si relation).
+. Mettre à jour le schéma :
++
+[source,bash]
+----
+docker compose exec php php app/console doctrine:schema:update --force --env=prod
+----
+. Créer le contrôleur, les formulaires et les templates associés.
+
+[CAUTION]
+====
+`doctrine:schema:update --force` **modifie le schéma en place**.
+En production, préférez générer un fichier de migration et l'appliquer manuellement.
+====

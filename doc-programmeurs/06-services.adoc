@@ -1,0 +1,269 @@
+[[services]]
+= Intégration des services tiers
+
+[[redis-integration]]
+== Redis (cache)
+
+=== Librairie : predis/predis ~1.1
+
+Predis est un client Redis **pure PHP** — aucune extension PHP requise.
+Compatibilité PHP 5.3+.
+
+[source,php]
+----
+use Predis\Client as RedisClient;
+
+$redis = new RedisClient(array(
+    'scheme' => 'tcp',
+    'host'   => 'redis',   // nom DNS Docker
+    'port'   => 6379,
+));
+----
+
+=== Sérialisation des entités Doctrine
+
+Les entités Doctrine sont **sérialisées** avec `serialize()` avant stockage dans Redis,
+et désérialisées avec `unserialize()` à la lecture.
+
+[CAUTION]
+====
+Après une modification de structure d'une entité (ajout de propriété, renommage), le cache Redis peut contenir des données dans l'ancien format.
+Si `unserialize()` échoue silencieusement, vous obtiendrez un tableau d'objets incomplets.
+
+Solution : invalider le cache après tout changement de structure d'entité :
+[source,bash]
+----
+docker compose exec redis redis-cli DEL offers:list
+----
+====
+
+=== Commandes Predis utilisées
+
+[cols="1,2,2", options="header"]
+|===
+| Commande | Signature | Usage
+
+| `get`
+| `$redis->get($key)`
+| Lire une valeur. Retourne `null` si absente.
+
+| `setex`
+| `$redis->setex($key, $ttl, $value)`
+| Écrire avec TTL en secondes.
+
+| `del`
+| `$redis->del(array($key))`
+| Supprimer une ou plusieurs clés.
+|===
+
+[NOTE]
+====
+`$redis->del()` attend un **tableau** en Predis 1.1 (`del(array($key))`), pas une chaîne.
+Passer une chaîne fonctionne aussi mais déclenche un avertissement de dépréciation.
+====
+
+[[rabbitmq-integration]]
+== RabbitMQ (messagerie)
+
+=== Librairie : php-amqplib/php-amqplib ~2.6
+
+php-amqplib est un client AMQP **pure PHP**.
+Requiert les extensions `bcmath` et `sockets`.
+
+=== Pattern utilisé : Fire and Forget
+
+L'application publie les événements sur un exchange de type `topic` sans attendre de confirmation de consommation.
+La publication est enveloppée dans un `try/catch` pour ne pas bloquer le flux HTTP en cas d'indisponibilité de RabbitMQ.
+
+[source,php]
+----
+use PhpAmqpLib\Connection\AMQPStreamConnection;
+use PhpAmqpLib\Message\AMQPMessage;
+
+$conn = new AMQPStreamConnection('rabbitmq', 5672, 'guest', 'guest');
+$ch   = $conn->channel();
+
+// Déclarer l'exchange en mode idempotent (passive=false, durable=true)
+$ch->exchange_declare(
+    'bss',     // nom
+    'topic',   // type : topic (routage par pattern)
+    false,     // passive : false = créer si absent
+    true,      // durable : true = survit au redémarrage
+    false      // auto-delete
+);
+
+$msg = new AMQPMessage(
+    json_encode($payload),
+    array(
+        'content_type'  => 'application/json',
+        'delivery_mode' => AMQPMessage::DELIVERY_MODE_PERSISTENT, // = 2
+    )
+);
+
+$ch->basic_publish($msg, 'bss', 'bss.subscription.created');
+$ch->close();
+$conn->close();
+----
+
+=== Types d'exchange AMQP
+
+[cols="1,1,3", options="header"]
+|===
+| Type | Usage | Pattern de routing
+
+| `direct`
+| Routage exact
+| Clé de routage = clé de binding (égalité stricte)
+
+| `topic`
+| Routage par pattern (utilisé ici)
+| `bss.*` matche `bss.subscription.created`, `bss.offer.updated`, etc.
+
+| `fanout`
+| Broadcast
+| Ignoré la clé de routage, publie à toutes les queues liées
+
+| `headers`
+| Routage par headers
+| Basé sur les attributs AMQP du message
+|===
+
+=== Créer un consommateur (exemple)
+
+[source,php]
+----
+$conn = new AMQPStreamConnection('rabbitmq', 5672, 'guest', 'guest');
+$ch   = $conn->channel();
+
+$ch->exchange_declare('bss', 'topic', false, true, false);
+$ch->queue_declare('billing.subscriptions', false, true, false, false);
+$ch->queue_bind('billing.subscriptions', 'bss', 'bss.subscription.created');
+
+$callback = function($msg) {
+    $data = json_decode($msg->body, true);
+    echo "Nouvel abonnement : " . $data['subscription_id'] . PHP_EOL;
+    $msg->delivery_info['channel']->basic_ack($msg->delivery_info['delivery_tag']);
+};
+
+$ch->basic_consume('billing.subscriptions', '', false, false, false, false, $callback);
+
+while (count($ch->callbacks)) {
+    $ch->wait();
+}
+----
+
+[[elasticsearch-integration]]
+== Elasticsearch (recherche)
+
+=== Librairie : elasticsearch/elasticsearch ~2.0
+
+Le client officiel PHP pour Elasticsearch 2.x utilise Guzzle (via RingPHP) pour les requêtes HTTP.
+
+[source,php]
+----
+$client = \Elasticsearch\ClientBuilder::create()
+    ->setHosts(array('elasticsearch:9200'))
+    ->build();
+----
+
+=== Indexer un document
+
+[source,php]
+----
+$client->index(array(
+    'index' => 'specimen56',
+    'type'  => 'offer',
+    'id'    => $offer->getId(),
+    'body'  => array(
+        'name'        => $offer->getName(),
+        'description' => $offer->getDescription(),
+        'price'       => (float) $offer->getPrice(),  // cast OBLIGATOIRE
+        'type'        => $offer->getType(),
+        'active'      => $offer->isActive(),
+    ),
+));
+----
+
+=== Recherche multi-champs
+
+[source,php]
+----
+$results = $client->search(array(
+    'index' => 'specimen56',
+    'type'  => 'offer',
+    'body'  => array(
+        'query' => array(
+            'multi_match' => array(
+                'query'  => $query,
+                'fields' => array('name^2', 'description'),
+                // name^2 : boost ×2 sur le champ name
+            ),
+        ),
+    ),
+));
+
+foreach ($results['hits']['hits'] as $hit) {
+    $id    = $hit['_id'];
+    $name  = $hit['_source']['name'];
+    $score = $hit['_score'];  // score de pertinence Elasticsearch
+}
+----
+
+=== Gestion des erreurs ES
+
+Le client ES lève des exceptions en cas de problème réseau ou d'index manquant.
+Le `SearchController` et `OfferController` encapsulent les appels ES dans `try/catch` pour être non-bloquants :
+
+[source,php]
+----
+try {
+    $results = $client->search($params);
+} catch (\Exception $e) {
+    // ES indisponible ou index absent → retourner tableau vide
+    return array();
+}
+----
+
+[[commande-console]]
+== Commandes console
+
+=== IndexOffersCommand
+
+Fichier : `src/AppBundle/Command/IndexOffersCommand.php`
+
+[source,php]
+----
+class IndexOffersCommand extends ContainerAwareCommand
+{
+    protected function configure()
+    {
+        $this->setName('app:index-offers')
+             ->setDescription('Indexe toutes les offres dans Elasticsearch');
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output)
+    {
+        $em     = $this->getContainer()->get('doctrine')->getManager();
+        $offers = $em->getRepository('AppBundle:Offer')->findAll();
+        $client = \Elasticsearch\ClientBuilder::create()
+            ->setHosts(array('elasticsearch:9200'))
+            ->build();
+
+        foreach ($offers as $offer) {
+            $client->index(array(/* ... */));
+        }
+    }
+}
+----
+
+[source,bash]
+----
+php app/console app:index-offers --env=prod --no-debug
+----
+
+=== Créer une nouvelle commande
+
+. Créer `src/AppBundle/Command/MaCommandeCommand.php` étendant `ContainerAwareCommand`.
+. Implémenter `configure()` avec `setName('app:ma-commande')`.
+. Implémenter `execute(InputInterface $input, OutputInterface $output)`.
+. Symfony découvre automatiquement la commande grâce à l'autoloading PSR-4.

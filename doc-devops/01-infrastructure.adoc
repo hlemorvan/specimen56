@@ -1,0 +1,149 @@
+[[infrastructure]]
+= Infrastructure
+
+[[vue-infrastructure]]
+== Vue d'ensemble
+
+Specimen 56 s'exécute entièrement dans **Docker Compose**.
+Six conteneurs communiquent sur un réseau bridge interne nommé `specimen56_default`.
+
+----
+  Hôte Linux
+  ┌─────────────────────────────────────────────────────┐
+  │  port 8080 ──► nginx:1.10                           │
+  │  port 15672 ──► rabbitmq:3.6-management             │
+  │                                                     │
+  │  Réseau Docker interne (specimen56_default)         │
+  │  ┌──────────┐  ┌──────────┐  ┌──────────────────┐  │
+  │  │  nginx   │  │  php     │  │    rabbitmq      │  │
+  │  │  :80     │─►│  :9000   │  │    :5672 :15672  │  │
+  │  └──────────┘  └────┬─────┘  └──────────────────┘  │
+  │                     │                               │
+  │            ┌────────┼────────┐                      │
+  │            ▼        ▼        ▼                      │
+  │         mysql     redis  elasticsearch              │
+  │         :3306     :6379     :9200                   │
+  │                                                     │
+  │  Volume persistant : mysql_data                     │
+  └─────────────────────────────────────────────────────┘
+----
+
+[[services-reseau]]
+== Ports exposés sur l'hôte
+
+[cols="1,1,1,2", options="header"]
+|===
+| Service | Port conteneur | Port hôte | Usage
+
+| nginx
+| 80
+| *8080*
+| Interface web (HTTP)
+
+| rabbitmq
+| 15672
+| *15672*
+| Console de management RabbitMQ (HTTP)
+
+| rabbitmq
+| 5672
+| _(non exposé)_
+| AMQP (interne uniquement)
+
+| mysql
+| 3306
+| _(non exposé)_
+| SQL (interne uniquement)
+
+| redis
+| 6379
+| _(non exposé)_
+| Cache (interne uniquement)
+
+| elasticsearch
+| 9200 / 9300
+| _(non exposé)_
+| API REST / cluster (interne uniquement)
+|===
+
+[NOTE]
+====
+Seuls nginx et RabbitMQ management sont joignables depuis l'hôte.
+MySQL, Redis et Elasticsearch ne sont accessibles que depuis les autres conteneurs, ce qui limite la surface d'attaque en développement.
+====
+
+[[resolution-dns]]
+== Résolution DNS inter-conteneurs
+
+Docker Compose crée un résolveur DNS interne à l'adresse `127.0.0.11`.
+Chaque service est joignable par son **nom de service** défini dans `docker-compose.yml` :
+
+[cols="1,2", options="header"]
+|===
+| Nom DNS interne | Service
+
+| `mysql` | Base de données MySQL
+| `redis` | Cache Redis
+| `rabbitmq` | Broker RabbitMQ (AMQP sur port 5672)
+| `elasticsearch` | Elasticsearch (HTTP sur port 9200)
+| `php` | PHP-FPM (FastCGI sur port 9000)
+|===
+
+[WARNING]
+====
+**Piège nginx:1.10** : nginx résout les hostnames au démarrage, pas à chaque requête.
+Si le conteneur `php` n'est pas encore démarré quand nginx démarre, nginx échoue avec `host not found in upstream "php"`.
+
+Solution appliquée dans `docker/nginx/default.conf` :
+[source,nginx]
+----
+resolver 127.0.0.11 valid=5s;
+set $php_upstream php:9000;   # variable = résolution différée
+fastcgi_pass $php_upstream;
+----
+Avec une variable, nginx repousse la résolution DNS à chaque requête.
+====
+
+[[volumes]]
+== Volumes et persistance
+
+Un seul volume nommé est défini :
+
+[source,yaml]
+----
+volumes:
+  mysql_data:
+----
+
+Il est monté dans le conteneur MySQL sur `/var/lib/mysql`.
+Les données MySQL **survivent** à `docker compose down` mais sont **détruites** par `docker compose down -v`.
+
+[CAUTION]
+====
+`docker compose down -v` supprime `mysql_data` de manière irréversible.
+Ne jamais exécuter avec `-v` sur un environnement contenant des données importantes.
+====
+
+Le code source et les assets sont montés en **bind mount** (lecture-écriture) depuis le répertoire du projet :
+- `.:/var/www/html` → PHP et nginx voient les fichiers de l'hôte en temps réel.
+- `./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf` → configuration nginx.
+
+[[ordre-demarrage]]
+== Ordre de démarrage des conteneurs
+
+Docker Compose démarre les services selon les dépendances déclarées avec `depends_on` :
+
+----
+redis, rabbitmq, elasticsearch, mysql
+         │
+         └──► php (depends_on: mysql)
+                   │
+                   └──► nginx (depends_on: php)
+----
+
+[NOTE]
+====
+`depends_on` garantit uniquement que le conteneur est *démarré*, pas que le service est *prêt*.
+MySQL peut prendre plusieurs secondes à accepter des connexions après le démarrage du conteneur.
+En cas d'erreur `Connection refused` au premier démarrage, relancez `docker compose up -d` après 10 secondes.
+====

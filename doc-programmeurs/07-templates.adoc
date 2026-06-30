@@ -1,0 +1,238 @@
+[[templates]]
+= Templates Twig
+
+[[twig-version]]
+== Twig 1.x
+
+Twig est inclus dans `symfony/symfony 2.8.*` — pas de dépendance séparée.
+La version 1.x est l'API Twig de l'époque 2016 : les filtres, fonctions et balises sont identiques à Twig 2.x/3.x mais certaines fonctionnalités avancées (arrow functions, etc.) sont absentes.
+
+[[layout-global]]
+== Layout global : app/Resources/views/base.html.twig
+
+Le template de base définit la structure HTML commune à toutes les pages.
+
+[source,twig]
+----
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8" />
+    <title>{% block title %}Specimen 56{% endblock %} — BSS Télécoms</title>
+    <link rel="stylesheet" href="/assets/css/bootstrap.min.css">
+    {% block stylesheets %}{% endblock %}
+</head>
+<body>
+<nav class="navbar navbar-inverse navbar-fixed-top">
+    <div class="container">
+        <div class="navbar-header">
+            <a class="navbar-brand" href="/">Specimen 56</a>
+        </div>
+        <ul class="nav navbar-nav">
+            <li><a href="/offers">Offres</a></li>
+            <!-- ... -->
+        </ul>
+    </div>
+</nav>
+<div class="container" style="margin-top:70px">
+    {% block body %}{% endblock %}
+</div>
+<script src="/assets/js/jquery-1.12.4.min.js"></script>
+<script src="/assets/js/bootstrap.min.js"></script>
+{% block javascripts %}{% endblock %}
+</body>
+</html>
+----
+
+=== Blocs définissables par les templates enfants
+
+[cols="1,3", options="header"]
+|===
+| Bloc | Usage
+
+| `title`
+| Titre de la page (avant le tiret `—`). Exemple : `Offres`.
+
+| `body`
+| Contenu principal de la page.
+
+| `stylesheets`
+| CSS supplémentaires spécifiques à une page.
+
+| `javascripts`
+| Scripts supplémentaires. Placé après Bootstrap et jQuery.
+|===
+
+=== Assets statiques
+
+Les assets sont servis directement par nginx depuis `web/assets/`.
+URLs absolues utilisées (pas de `asset()` helper Symfony) :
+
+[source,html]
+----
+<link rel="stylesheet" href="/assets/css/bootstrap.min.css">
+<script src="/assets/js/jquery-1.12.4.min.js"></script>
+<script src="/assets/js/bootstrap.min.js"></script>
+----
+
+[[resolution-templates]]
+== Résolution des noms de templates
+
+En Symfony 2.8, les templates sont référencés avec la notation `Bundle:Contrôleur:vue.html.twig` :
+
+[cols="1,2", options="header"]
+|===
+| Notation courte | Chemin physique
+
+| `base.html.twig`
+| `app/Resources/views/base.html.twig`
+
+| `AppBundle:Offer:index.html.twig`
+| `src/AppBundle/Resources/views/Offer/index.html.twig`
+
+| `AppBundle:Dashboard:index.html.twig`
+| `src/AppBundle/Resources/views/Dashboard/index.html.twig`
+|===
+
+[[twig-features]]
+== Fonctionnalités Twig utilisées
+
+=== Héritage
+
+[source,twig]
+----
+{% extends 'base.html.twig' %}
+
+{% block title %}Offres{% endblock %}
+
+{% block body %}
+    {# contenu de la page #}
+{% endblock %}
+----
+
+=== Boucles et conditions
+
+[source,twig]
+----
+{% for offer in offers %}
+    <div class="panel">
+        <h3>{{ offer.name }}</h3>
+        {% if not offer.active %}
+            <span class="label label-danger">Inactif</span>
+        {% endif %}
+    </div>
+{% endfor %}
+----
+
+=== Filtre date
+
+[source,twig]
+----
+{{ subscription.startDate|date('d/m/Y') }}
+{# Affiche : 30/06/2026 #}
+----
+
+=== Filtre number_format
+
+[source,twig]
+----
+{{ offer.price|number_format(2, ',', ' ') }}
+{# Affiche : 29,99 (séparateur décimal = virgule, milliers = espace) #}
+----
+
+=== Accès aux propriétés
+
+Twig utilise le **PropertyAccessor** Symfony.
+Pour un objet `$offer`, `{{ offer.name }}` appelle successivement :
+
+. `$offer->getName()` si la méthode existe
+. `$offer->name` si la propriété est publique
+. `$offer->isName()` si c'est un booléen
+
+Donc `{{ customer.fullName }}` appelle `getFullName()` même si ce n'est pas une propriété persistée.
+
+=== Opérateur ternaire Twig
+
+[source,twig]
+----
+{{ customer.phone ?: '—' }}
+{# Affiche phone si non null/vide, sinon '—' #}
+----
+
+[[twig-forms]]
+== Rendu des formulaires
+
+=== Fonctions de formulaire
+
+[cols="1,3", options="header"]
+|===
+| Fonction Twig | Usage
+
+| `form_start(form)`
+| Ouvre la balise `<form>` avec action, method, et éventuellement des attributs.
+
+| `form_end(form)`
+| Ferme `<form>` et rend les champs cachés éventuels.
+
+| `form_label(field)`
+| Rend le `<label>` d'un champ.
+
+| `form_widget(field)`
+| Rend le widget (`<input>`, `<select>`, `<textarea>`) d'un champ.
+
+| `form_errors(field)`
+| Rend les messages d'erreur d'un champ (si soumis invalide).
+
+| `form_row(field)`
+| Rend label + widget + erreurs d'un champ en une seule ligne.
+|===
+
+=== Itération sur les champs
+
+[source,twig]
+----
+{% for field in form %}
+    <div class="form-group">
+        {{ form_label(field, null, {'label_attr': {'class': 'col-sm-3 control-label'}}) }}
+        <div class="col-sm-9">
+            {{ form_widget(field, {'attr': {'class': 'form-control'}}) }}
+        </div>
+    </div>
+{% endfor %}
+----
+
+[[twig-javascript]]
+== JavaScript inline : bloc javascripts
+
+La page de recherche injecte du JavaScript jQuery dans le bloc `javascripts` :
+
+[source,twig]
+----
+{% block javascripts %}
+<script>
+$(function() {
+    var timer;
+    $('#search-input').on('keyup', function() {
+        clearTimeout(timer);
+        var q = $(this).val();
+        if (q.length < 2) { $('#search-results').html(''); return; }
+        timer = setTimeout(function() {
+            $.getJSON('/search', {q: q}, function(data) {
+                // rendu des résultats
+            });
+        }, 300);  // debounce 300ms
+    });
+});
+</script>
+{% endblock %}
+----
+
+Le debounce de 300ms évite d'envoyer une requête AJAX à chaque frappe de touche.
+
+[[ajouter-template]]
+== Ajouter un nouveau template
+
+. Créer `src/AppBundle/Resources/views/MonModule/action.html.twig`.
+. Commencer par `{% extends 'base.html.twig' %}`.
+. Définir au minimum `{% block body %}...{% endblock %}`.
+. Dans le contrôleur : `$this->render('AppBundle:MonModule:action.html.twig', $data)`.

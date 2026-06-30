@@ -1,0 +1,196 @@
+[[structure]]
+= Structure du projet
+
+[[arborescence]]
+== Arborescence complète
+
+[source]
+----
+specimen56/
+├── app/                         ← Kernel et configuration Symfony
+│   ├── AppKernel.php            ← Enregistrement des bundles
+│   ├── console                  ← CLI Symfony (php app/console <cmd>)
+│   ├── cache/                   ← Cache compilé (ignoré par git)
+│   ├── logs/                    ← Logs Symfony (ignorés par git)
+│   ├── config/
+│   │   ├── config.yml           ← Configuration framework + Doctrine
+│   │   └── routing.yml          ← Table de routage URL
+│   └── Resources/
+│       └── views/
+│           └── base.html.twig   ← Layout Bootstrap 3 global
+│
+├── src/
+│   └── AppBundle/               ← Bundle applicatif unique
+│       ├── AppBundle.php        ← Déclaration du bundle
+│       ├── Command/
+│       │   └── IndexOffersCommand.php    ← app:index-offers
+│       ├── Controller/
+│       │   ├── DashboardController.php
+│       │   ├── OfferController.php       ← + cache Redis + ES
+│       │   ├── CustomerController.php
+│       │   ├── SubscriptionController.php ← + RabbitMQ
+│       │   └── SearchController.php      ← AJAX + Elasticsearch
+│       ├── DataFixtures/
+│       │   └── ORM/
+│       │       └── LoadAppFixtures.php
+│       ├── Entity/
+│       │   ├── Offer.php
+│       │   ├── Customer.php
+│       │   └── Subscription.php
+│       ├── Form/
+│       │   ├── OfferType.php
+│       │   ├── CustomerType.php
+│       │   └── SubscriptionType.php
+│       └── Resources/
+│           └── views/
+│               ├── Dashboard/index.html.twig
+│               ├── Offer/{index,show,new}.html.twig
+│               ├── Customer/{index,show,new}.html.twig
+│               ├── Subscription/{index,new}.html.twig
+│               └── Search/index.html.twig
+│
+├── web/                         ← Racine publique nginx (document root)
+│   ├── app.php                  ← Front controller (prod)
+│   └── assets/
+│       ├── css/bootstrap.min.css
+│       ├── js/jquery-1.12.4.min.js
+│       └── js/bootstrap.min.js
+│
+├── docker/
+│   ├── nginx/default.conf       ← Configuration nginx
+│   └── php/
+│       ├── Dockerfile           ← Image PHP 5.6 custom
+│       └── php.ini              ← date.timezone = Europe/Paris
+│
+├── doc-utilisateurs/            ← Documentation utilisateur
+├── doc-programmeurs/            ← Ce document
+├── doc-devops/                  ← Documentation opérationnelle
+│
+├── composer.json
+├── composer.lock
+├── docker-compose.yml
+└── Makefile
+----
+
+[[conventions-code]]
+== Conventions de code
+
+=== Namespace
+
+Le bundle unique suit le namespace `AppBundle\` :
+
+[source,php]
+----
+namespace AppBundle\Controller;
+namespace AppBundle\Entity;
+namespace AppBundle\Form;
+namespace AppBundle\Command;
+----
+
+=== Nommage des fichiers
+
+[cols="1,1,2", options="header"]
+|===
+| Type | Suffixe attendu | Exemple
+
+| Contrôleur | `Controller.php` | `OfferController.php`
+| Entité | _(aucun)_ | `Offer.php`
+| Type de formulaire | `Type.php` | `OfferType.php`
+| Commande console | `Command.php` | `IndexOffersCommand.php`
+| Fixture | _(aucun)_ | `LoadAppFixtures.php`
+| Template Twig | `.html.twig` | `index.html.twig`
+|===
+
+=== Syntaxe PHP 5.6
+
+Toute la base de code doit rester compatible **PHP 5.6**.
+Les constructions interdites (introduites en PHP 7+) sont :
+
+[source,php]
+----
+// INTERDIT — PHP 7.0+
+$x = $a ?? $b;                    // null coalescing operator
+declare(strict_types=1);
+
+// INTERDIT — PHP 7.1+
+[$a, $b] = $array;                // array destructuring avec []
+function foo(): ?string {}        // nullable return type
+function foo(int $x) {}           // scalar type hints stricts
+
+// AUTORISÉ — PHP 5.6
+list($a, $b) = $array;
+$x = isset($a) ? $a : $b;
+function foo($x) {}
+array()  // notation littérale tableau (pas [])
+----
+
+[WARNING]
+====
+La syntaxe courte `[]` pour déclarer un tableau (`$a = []`) est supportée depuis PHP 5.4 et donc **autorisée**.
+Seule la déstructuration `[$a, $b] = ...` dans un `foreach` ou une affectation est PHP 7.1+.
+====
+
+[[config-yml]]
+== Configuration : app/config/config.yml
+
+[source,yaml]
+----
+framework:
+    secret: specimen56secret          # clé CSRF et session
+    router:
+        resource: "%kernel.root_dir%/config/routing.yml"
+    session:
+        handler_id: ~                 # session fichier par défaut
+    templating:
+        engines: ['twig']
+    form: ~                           # active le composant Form
+    validation:
+        enable_annotations: true      # @Assert\* sur les entités
+
+doctrine:
+    dbal:
+        driver:   pdo_mysql
+        host:     mysql               # nom DNS Docker
+        port:     3306
+        dbname:   specimen
+        user:     root
+        password: root
+        charset:  UTF8
+    orm:
+        auto_generate_proxy_classes: true
+        naming_strategy: doctrine.orm.naming_strategy.underscore
+        auto_mapping: true            # scan automatique de src/*/Entity/
+----
+
+[[composer-json]]
+== composer.json
+
+[source,json]
+----
+{
+    "name": "specimen56/app",
+    "require": {
+        "php": ">=5.3.9",
+        "symfony/symfony": "2.8.*",
+        "doctrine/doctrine-bundle": "~1.6",
+        "doctrine/orm": "~2.5",
+        "predis/predis": "~1.1",
+        "php-amqplib/php-amqplib": "~2.6",
+        "elasticsearch/elasticsearch": "~2.0",
+        "doctrine/doctrine-fixtures-bundle": "~2.3"
+    },
+    "autoload": {
+        "psr-4": { "AppBundle\\": "src/AppBundle/" },
+        "classmap": ["app/AppKernel.php"]
+    },
+    "minimum-stability": "stable"
+}
+----
+
+[NOTE]
+====
+On utilise **Composer 2.2 LTS** (dernière version supportant PHP 5.3.2+).
+Composer 1.x ne fonctionne plus depuis septembre 2025 (Packagist a coupé l'API v1).
+Composer 2.3+ requiert PHP 7.2+.
+La version 2.2 est la seule compatible avec PHP 5.6 et Packagist.
+====

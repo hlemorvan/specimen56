@@ -1,0 +1,272 @@
+[[incidents]]
+= Incidents connus et résolution
+
+Ce chapitre recense tous les pièges et incidents rencontrés lors de la construction de Specimen 56.
+Il constitue le premier niveau de support avant d'escalader.
+
+[[incident-nginx-host-not-found]]
+== nginx : "host not found in upstream php"
+
+.Symptôme
+[source]
+----
+nginx: [emerg] host not found in upstream "php" in /etc/nginx/conf.d/default.conf
+----
+
+Le conteneur nginx refuse de démarrer ou crashe en boucle.
+
+.Cause
+nginx 1.10 résout les noms DNS des upstreams au démarrage du processus, pas à chaque requête.
+Si le conteneur `php` n'est pas encore démarré et enregistré dans le DNS Docker quand nginx démarre, la résolution échoue.
+
+.Solution appliquée
+[source,nginx]
+----
+resolver 127.0.0.11 valid=5s;
+set $php_upstream php:9000;
+fastcgi_pass $php_upstream;
+----
+
+Avec une variable, nginx repousse la résolution DNS à chaque requête (lazy resolution).
+
+.Si l'erreur réapparaît
+[source,bash]
+----
+docker compose down && docker compose up -d
+----
+
+[[incident-stale-container]]
+== Conteneur "fantôme" sans réseau ni ports
+
+.Symptôme
+[source,bash]
+----
+$ docker compose ps
+NAME    IMAGE    STATUS     PORTS
+nginx   nginx    Up 5 min   (vide)
+----
+
+Le conteneur est marqué "Up" mais n'a ni ports exposés ni réseau.
+
+.Cause
+Un ancien conteneur du même nom existe depuis une session Docker Compose précédente
+et n'a pas été correctement nettoyé. Le nouveau `up` crée un conteneur sans remplacer l'ancien.
+
+.Solution
+[source,bash]
+----
+docker compose down
+docker compose up -d
+----
+
+[[incident-jessie-gpg]]
+== apt-get : "signatures were invalid: EXPKEYSIG"
+
+.Symptôme
+[source]
+----
+The following signatures were invalid: EXPKEYSIG B188E2B695BD4743 Debian Archive Automatic...
+E: There were unauthenticated packages and -y was used without --allow-unauthenticated
+----
+
+Erreur lors du `docker compose build php`.
+
+.Cause
+Les clés GPG de Debian Jessie ont expiré (distribution EOL). Les packages archivés ne peuvent pas être vérifiés cryptographiquement.
+
+.Solution appliquée dans le Dockerfile
+[source,dockerfile]
+----
+apt-get install -y --allow-unauthenticated ca-certificates git unzip
+----
+
+[[incident-libzip]]
+== Extension PHP zip : dépendances cassées sur Jessie
+
+.Symptôme
+[source]
+----
+The following packages have unmet dependencies:
+ libzip-dev : Depends: zlib1g-dev (>= 1.2.0.2) but it is not going to be installed
+----
+
+Erreur lors de `docker-php-ext-install zip`.
+
+.Cause
+`libzip-dev` a une dépendance sur `zlib1g-dev` qui présente elle-même des conflits sur Jessie archivé.
+
+.Solution appliquée
+Extension `zip` supprimée du Dockerfile. Composer utilise le binaire `unzip` installé séparément.
+[source,dockerfile]
+----
+apt-get install -y --allow-unauthenticated ca-certificates git unzip
+# ↑ unzip binaire suffit à Composer
+----
+
+[[incident-annotation-exception]]
+== Doctrine : "AnnotationException @ORM\Entity could not be found"
+
+.Symptôme
+[source]
+----
+[Doctrine\Common\Annotations\AnnotationException]
+The annotation "@Doctrine\ORM\Mapping\Entity" in class AppBundle\Entity\Offer
+does not exist, or could not be auto-loaded.
+----
+
+.Cause
+Doctrine Annotations nécessite que ses classes soient découvrables via l'autoloader PHP.
+L'autoloader Composer doit être enregistré comme résolveur d'annotations.
+
+.Solution appliquée
+À ajouter après `require vendor/autoload.php` dans `web/app.php` ET `app/console` :
+[source,php]
+----
+\Doctrine\Common\Annotations\AnnotationRegistry::registerLoader('class_exists');
+----
+
+[[incident-cache-permissions]]
+== Symfony : "Cache directory is not writable"
+
+.Symptôme
+[source]
+----
+RuntimeException: Cache directory "/var/www/html/app/cache/prod" is not writable.
+----
+
+.Cause
+Après `rm -rf app/cache/prod` exécuté depuis l'hôte (en root), le répertoire recréé
+appartient à root. PHP-FPM tourne en `www-data` et ne peut pas y écrire.
+
+.Solution
+[source,bash]
+----
+docker compose exec php chmod -R 777 app/cache app/logs
+----
+
+À exécuter systématiquement après toute suppression du cache depuis l'hôte.
+
+[[incident-composer1x]]
+== Composer : "Your configuration does not allow connections to..."
+
+.Symptôme
+[source]
+----
+[Composer\Downloader\TransportException]
+Your configuration does not allow connections to http://repo.packagist.org.
+----
+
+ou :
+
+[source]
+----
+Could not fetch https://packagist.org/packages.json, please create a GitHub OAuth token
+----
+
+.Cause
+Composer 1.x ne fonctionne plus depuis septembre 2025 : Packagist a arrêté de servir l'API v1 utilisée par Composer 1.x.
+
+.Solution appliquée
+Utiliser Composer 2.2 LTS (dernière version supportant PHP 5.3.2+) :
+[source,dockerfile]
+----
+RUN curl -sS https://getcomposer.org/download/latest-2.2.x/composer.phar \
+       -o /usr/local/bin/composer
+----
+
+[[incident-port-already-in-use]]
+== Port 8080 déjà utilisé par un autre conteneur
+
+.Symptôme
+[source]
+----
+Error response from daemon: driver failed programming external connectivity:
+Bind for 0.0.0.0:8080 failed: port is already allocated
+----
+
+.Cause
+Un autre conteneur Docker (d'un autre projet) utilise le port 8080 ou 15672.
+
+.Solution
+[source,bash]
+----
+# Trouver quel conteneur utilise le port
+docker ps | grep 8080
+
+# Arrêter le conteneur conflictuel
+docker stop <container_name>
+
+# Puis relancer
+docker compose up -d
+----
+
+[[incident-mysql-not-ready]]
+== MySQL "Connection refused" au premier démarrage
+
+.Symptôme
+[source]
+----
+PDOException: SQLSTATE[HY000] [2002] Connection refused
+----
+
+Au tout premier démarrage de l'environnement.
+
+.Cause
+`depends_on: mysql` garantit que le conteneur est démarré, pas que MySQL est prêt à accepter des connexions.
+MySQL prend 5 à 10 secondes pour initialiser sa base interne au premier démarrage.
+
+.Solution
+Attendre l'apparition du message `ready for connections` dans les logs MySQL :
+[source,bash]
+----
+docker compose logs -f mysql | grep "ready for connections"
+# Puis recharger la page ou relancer la commande qui a échoué
+----
+
+[[incident-php56-array-destructuring]]
+== PHP 5.6 : "Parse error: unexpected '['"
+
+.Symptôme
+[source]
+----
+PHP Parse error: syntax error, unexpected '[', expecting ')' in ...LoadAppFixtures.php on line 42
+----
+
+.Cause
+La déstructuration de tableau `[$a, $b] = ...` dans un `foreach` est une syntaxe PHP 7.1+.
+
+.Solution
+Remplacer par la syntaxe PHP 5.6 compatible :
+[source,php]
+----
+// ERREUR — PHP 7.1+
+foreach ($data as [$name, $price]) { }
+
+// CORRECT — PHP 5.6
+foreach ($data as $row) {
+    $name  = $row[0];
+    $price = $row[1];
+}
+----
+
+[[incident-bcmath-sockets]]
+== php-amqplib : "ext-bcmath is not installed"
+
+.Symptôme
+[source]
+----
+Problem 1
+  - php-amqplib/php-amqplib requires ext-bcmath * -> the requested PHP extension
+    bcmath is missing from your system.
+----
+
+.Cause
+php-amqplib requiert les extensions `bcmath` et `sockets`, non présentes dans l'image de base `php:5.6-fpm`.
+
+.Solution appliquée
+[source,dockerfile]
+----
+RUN docker-php-ext-install pdo_mysql bcmath sockets
+----
+
+Après modification du Dockerfile : `docker compose build php && docker compose up -d`.

@@ -1,0 +1,237 @@
+[[monitoring]]
+= Monitoring et observabilité
+
+[[monitoring-sante]]
+== Vérification de santé (health checks)
+
+=== Script de vérification globale
+
+[source,bash]
+----
+#!/bin/bash
+echo "=== Specimen 56 Health Check ==="
+
+# nginx / Application web
+code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/)
+echo "HTTP app:          $code $([ $code -eq 200 ] && echo OK || echo ERREUR)"
+
+# MySQL
+docker compose exec mysql mysql -uroot -proot -e "SELECT 1;" >/dev/null 2>&1 \
+  && echo "MySQL:             OK" || echo "MySQL:             ERREUR"
+
+# Redis
+result=$(docker compose exec redis redis-cli PING 2>/dev/null)
+echo "Redis PING:        $result"
+
+# RabbitMQ management
+code=$(curl -s -o /dev/null -w "%{http_code}" -u guest:guest http://localhost:15672/api/overview)
+echo "RabbitMQ mgmt:     $code $([ $code -eq 200 ] && echo OK || echo ERREUR)"
+
+# Elasticsearch
+status=$(docker compose exec php curl -s http://elasticsearch:9200/_cluster/health 2>/dev/null \
+  | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('status','unknown'))" 2>/dev/null)
+echo "Elasticsearch:     $status"
+
+# Conteneurs en cours
+echo ""
+echo "=== Conteneurs ==="
+docker compose ps
+----
+
+[[monitoring-conteneurs]]
+== Statut des conteneurs
+
+[source,bash]
+----
+# Vue rapide
+make ps
+# ou :
+docker compose ps
+
+# Ressources consommées (CPU, mémoire, réseau)
+docker stats --no-stream $(docker compose ps -q)
+----
+
+=== Interprétation de docker compose ps
+
+[cols="1,2", options="header"]
+|===
+| Colonne STATUS | Signification
+
+| `Up N hours`
+| Conteneur en fonctionnement normal.
+
+| `Up N hours (healthy)`
+| Conteneur en fonctionnement, healthcheck défini passé.
+
+| `Exit 1`
+| Conteneur arrêté sur erreur. Consulter `docker compose logs <service>`.
+
+| `Restarting`
+| Conteneur en boucle de redémarrage. Problème de configuration ou de dépendance.
+|===
+
+[[monitoring-logs]]
+== Logs applicatifs
+
+=== Logs Symfony (prod.log)
+
+[source,bash]
+----
+# Consulter les dernières lignes
+docker compose exec php tail -50 app/logs/prod.log
+
+# Suivre en temps réel
+docker compose exec php tail -f app/logs/prod.log
+
+# Filtrer les erreurs
+docker compose exec php grep -i "error\|exception\|critical" app/logs/prod.log
+----
+
+Format d'une ligne de log Symfony :
+
+[source]
+----
+[2026-06-30 08:48:52] app.ERROR: ...
+[2026-06-30 08:48:52] request.INFO: Matched route "offer_list" ...
+----
+
+=== Logs nginx
+
+[source,bash]
+----
+docker compose logs nginx
+
+# Format :
+# 172.22.0.6 -  30/Jun/2026:08:48:52 +0000 "GET /app.php" 200
+# IP_source - date heure "méthode URL" code_HTTP
+----
+
+=== Logs MySQL
+
+[source,bash]
+----
+docker compose logs mysql
+
+# Lignes importantes :
+# "ready for connections" → MySQL prêt à accepter des connexions
+# "Aborted connection" → déconnexion prématurée (timeout)
+----
+
+=== Logs PHP-FPM
+
+[source,bash]
+----
+docker compose logs php
+
+# Format :
+# 172.22.0.6 -  30/Jun/2026:08:48:52 +0000 "POST /app.php" 302
+----
+
+[[monitoring-rabbitmq]]
+== Monitoring RabbitMQ
+
+image::rabbitmq-overview.png[Vue d'ensemble RabbitMQ, 800]
+
+=== Console de management
+
+URL : http://localhost:15672/ — Credentials : `guest` / `guest`
+
+.Indicateurs à surveiller
+[cols="1,2,1", options="header"]
+|===
+| Indicateur | Emplacement dans l'UI | Seuil d'alerte
+
+| Messages prêts (Ready)
+| Overview > Messages
+| > 1000 (consommateurs en retard)
+
+| Messages non acquittés
+| Overview > Messages
+| > 100 (consommateurs bloqués)
+
+| Connexions ouvertes
+| Overview > Connections
+| Anormal si > 50 (fuite de connexions)
+
+| Mémoire utilisée
+| Overview > Nodes
+| > 80% du total alloué
+|===
+
+image::rabbitmq-exchanges.png[Exchanges RabbitMQ, 800]
+
+=== API de monitoring RabbitMQ
+
+[source,bash]
+----
+# État global
+curl -s -u guest:guest http://localhost:15672/api/overview | python3 -m json.tool
+
+# Liste des queues avec compteurs
+curl -s -u guest:guest http://localhost:15672/api/queues | python3 -m json.tool
+
+# Santé des nodes
+curl -s -u guest:guest http://localhost:15672/api/nodes | python3 -m json.tool
+----
+
+[[monitoring-elasticsearch]]
+== Monitoring Elasticsearch
+
+[source,bash]
+----
+# Santé du cluster (depuis le conteneur PHP)
+docker compose exec php curl -s http://elasticsearch:9200/_cluster/health?pretty
+
+# Statistiques de l'index
+docker compose exec php curl -s http://elasticsearch:9200/specimen56/_stats?pretty | \
+  python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+idx = d['indices'].get('specimen56', {})
+print('Docs:', idx.get('primaries', {}).get('docs', {}).get('count', 0))
+print('Taille:', idx.get('primaries', {}).get('store', {}).get('size_in_bytes', 0), 'bytes')
+"
+
+# Statut des shards
+docker compose exec php curl -s http://elasticsearch:9200/_cat/shards/specimen56?v
+----
+
+.Interprétation du statut cluster
+[cols="1,3", options="header"]
+|===
+| Statut | Signification
+
+| `green`
+| Tous les shards primaires et répliques sont alloués. Cluster pleinement opérationnel.
+
+| `yellow`
+| Tous les shards primaires sont alloués, mais certains shards répliques ne le sont pas.
+Normal sur un cluster à nœud unique (pas de réplication possible).
+**C'est l'état attendu en développement.**
+
+| `red`
+| Certains shards primaires ne sont pas alloués. Des données peuvent être inaccessibles.
+|===
+
+[[monitoring-mysql]]
+== Monitoring MySQL
+
+[source,bash]
+----
+# Connexions actives
+docker compose exec mysql mysql -uroot -proot -e "SHOW STATUS LIKE 'Threads_connected';"
+
+# Requêtes lentes (si activées)
+docker compose exec mysql mysql -uroot -proot -e "SHOW VARIABLES LIKE 'slow_query%';"
+
+# Taille des tables
+docker compose exec mysql mysql -uroot -proot specimen -e "
+SELECT table_name, table_rows,
+       ROUND(data_length/1024,1) AS data_kb,
+       ROUND(index_length/1024,1) AS idx_kb
+FROM information_schema.tables
+WHERE table_schema = 'specimen'
+ORDER BY data_length DESC;
+"
+----

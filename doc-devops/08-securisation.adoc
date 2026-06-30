@@ -1,0 +1,271 @@
+[[securisation]]
+= Sécurisation pour la production
+
+[WARNING]
+====
+Specimen 56 est un environnement de **démonstration / développement**.
+Les valeurs par défaut sont intentionnellement permissives pour faciliter la prise en main.
+Ce chapitre liste les points à durcir avant tout déploiement dans un environnement partagé ou exposé à internet.
+====
+
+[[securisation-mots-de-passe]]
+== Mots de passe et credentials
+
+=== État actuel (développement)
+
+[cols="1,1,2", options="header"]
+|===
+| Service | Credentials actuels | Risque
+
+| MySQL
+| root / root
+| Accès root total à la base. Inacceptable en production.
+
+| RabbitMQ
+| guest / guest
+| Compte `guest` restreint à `localhost` en RabbitMQ 3.3+ — pas de risque si le port 5672 n'est pas exposé.
+Management UI (15672) exposé sans auth supplémentaire.
+
+| Elasticsearch
+| _(aucun)_
+| ES 2.x n'a pas d'authentification native (X-Pack payant à l'époque).
+Port 9200 non exposé sur l'hôte — protégé par le réseau Docker.
+
+| Symfony secret
+| `specimen56secret`
+| Utilisé pour les tokens CSRF et sessions. Doit être une valeur aléatoire unique.
+|===
+
+=== Actions à effectuer avant la production
+
+[source,yaml]
+----
+# docker-compose.yml — remplacer les valeurs par défaut
+mysql:
+  environment:
+    MYSQL_ROOT_PASSWORD: <mot_de_passe_fort>
+    MYSQL_DATABASE: specimen
+    MYSQL_USER: app_user                    # compte applicatif dédié
+    MYSQL_PASSWORD: <mot_de_passe_app>
+----
+
+[source,yaml]
+----
+# app/config/config.yml
+framework:
+    secret: "%kernel.secret%"              # lire depuis paramètre
+----
+
+[source,yaml]
+----
+# app/config/parameters.yml (à créer, non commité)
+parameters:
+    kernel.secret: "$(openssl rand -hex 32)"
+----
+
+=== Générer un secret fort
+
+[source,bash]
+----
+openssl rand -hex 32
+# exemple : a3f8c2d1e4b5...
+----
+
+[[securisation-ports]]
+== Exposition des ports
+
+=== État actuel
+
+[cols="1,1,2", options="header"]
+|===
+| Port exposé | Service | Risque
+
+| 8080
+| nginx (HTTP)
+| Exposé en clair, sans HTTPS. À protéger par un reverse proxy TLS.
+
+| 15672
+| RabbitMQ management
+| Interface d'administration exposée sans couche d'auth supplémentaire.
+|===
+
+=== Recommandations production
+
+[source,yaml]
+----
+# Limiter l'exposition à localhost uniquement
+nginx:
+  ports:
+    - "127.0.0.1:8080:80"     # accessible uniquement depuis l'hôte
+
+rabbitmq:
+  ports:
+    - "127.0.0.1:15672:15672" # management UI sur localhost seulement
+----
+
+Placer un reverse proxy (nginx, Traefik, Caddy) devant qui gère le TLS.
+
+[[securisation-https]]
+== HTTPS
+
+L'application ne gère pas le TLS elle-même — c'est la responsabilité du reverse proxy en amont.
+
+Exemple de configuration nginx reverse proxy avec TLS :
+
+[source,nginx]
+----
+server {
+    listen 443 ssl;
+    server_name bss.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/bss.example.com/fullcert.pem;
+    ssl_certificate_key /etc/letsencrypt/live/bss.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+
+server {
+    listen 80;
+    server_name bss.example.com;
+    return 301 https://$host$request_uri;
+}
+----
+
+[[securisation-reseau-docker]]
+== Isolation réseau Docker
+
+=== État actuel
+Tous les services sont sur le même réseau Docker bridge `specimen56_default`.
+N'importe quel conteneur du réseau peut joindre n'importe quel autre.
+
+=== Recommandation
+Créer des réseaux segmentés :
+
+[source,yaml]
+----
+networks:
+  frontend:   # nginx ↔ php
+  backend:    # php ↔ mysql, redis, rabbitmq, elasticsearch
+  monitoring: # outils de monitoring
+
+services:
+  nginx:
+    networks: [frontend]
+  php:
+    networks: [frontend, backend]
+  mysql:
+    networks: [backend]
+  redis:
+    networks: [backend]
+----
+
+[[securisation-symfony]]
+== Symfony en production
+
+=== Désactiver le mode debug
+
+Vérifier que `web/app.php` utilise bien `debug=false` :
+
+[source,php]
+----
+$kernel = new AppKernel('prod', false);  // debug DOIT être false
+----
+
+=== Supprimer le front controller de développement
+
+S'assurer que `web/app_dev.php` n'est pas accessible en production.
+Si ce fichier n'existe pas (ce qui est le cas ici), c'est déjà bon.
+
+=== Cache compilé
+
+Le cache prod doit être pré-généré avant le démarrage en production :
+
+[source,bash]
+----
+docker compose exec php php app/console cache:warmup --env=prod
+----
+
+[[securisation-bdd]]
+== Sécurisation de la base de données
+
+=== Compte dédié (moindre privilège)
+
+[source,sql]
+----
+-- Créer un compte avec uniquement les droits nécessaires
+CREATE USER 'specimen_app'@'%' IDENTIFIED BY '<mot_de_passe_fort>';
+GRANT SELECT, INSERT, UPDATE, DELETE ON specimen.* TO 'specimen_app'@'%';
+-- Exclure DROP, CREATE, ALTER des droits applicatifs
+----
+
+=== Pas d'exposition du port MySQL
+
+Le port 3306 ne doit jamais être exposé sur l'hôte en production.
+La configuration actuelle (pas de `ports:` pour MySQL dans `docker-compose.yml`) est correcte.
+
+[[securisation-elasticsearch]]
+== Elasticsearch 2.4 sans authentification native
+
+Elasticsearch 2.4 n'a pas d'authentification sans X-Pack (payant en 2016).
+
+.Options de mitigation
+. Garder le port 9200 **non exposé** sur l'hôte (configuration actuelle ✓).
+. Ajouter un proxy HTTP basique devant ES si un accès externe est nécessaire.
+. Migrer vers Elasticsearch 5+ avec X-Pack free tier (hors périmètre du projet Specimen 56).
+
+[[securisation-checklist]]
+== Checklist de production
+
+[cols="1,1,2", options="header"]
+|===
+| Item | Statut dev | Action prod
+
+| Mots de passe MySQL
+| root/root
+| Changer, créer compte applicatif dédié
+
+| Symfony secret
+| `specimen56secret`
+| Générer via `openssl rand -hex 32`
+
+| Port MySQL exposé
+| Non exposé ✓
+| Maintenir non exposé ✓
+
+| Port ES exposé
+| Non exposé ✓
+| Maintenir non exposé ✓
+
+| Port RabbitMQ 15672
+| Exposé sur 0.0.0.0
+| Restreindre à 127.0.0.1
+
+| Port nginx 8080
+| Exposé sur 0.0.0.0
+| Reverse proxy TLS devant
+
+| HTTPS
+| Absent
+| Configurer TLS (Let's Encrypt)
+
+| Cache warmup
+| Auto à la première requête
+| `cache:warmup` avant démarrage
+
+| Logs Symfony
+| Croissance illimitée
+| Logrotate ou centralisation (ELK)
+
+| Sauvegarde MySQL
+| Volume Docker uniquement
+| Sauvegardes externalisées régulières
+
+| Permissions 777
+| app/cache app/logs
+| Réduire à 755/775 avec utilisateur www-data dédié
+|===

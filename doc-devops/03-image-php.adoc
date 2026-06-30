@@ -1,0 +1,152 @@
+[[image-php]]
+= Image PHP personnalisée
+
+[[dockerfile]]
+== Dockerfile
+
+Fichier : `docker/php/Dockerfile`
+
+[source,dockerfile]
+----
+FROM php:5.6-fpm
+
+# Repositories Debian Jessie archivés
+RUN echo "deb http://archive.debian.org/debian jessie main" > /etc/apt/sources.list \
+    && echo "deb http://archive.debian.org/debian-security jessie/updates main" \
+       >> /etc/apt/sources.list \
+    && echo 'Acquire::Check-Valid-Until "false";' \
+       > /etc/apt/apt.conf.d/99no-check-valid \
+    && apt-get update \
+    && apt-get install -y --allow-unauthenticated ca-certificates git unzip \
+    && update-ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN docker-php-ext-install pdo_mysql bcmath sockets
+
+COPY php.ini /usr/local/etc/php/conf.d/app.ini
+
+RUN curl -sS https://getcomposer.org/download/latest-2.2.x/composer.phar \
+       -o /usr/local/bin/composer \
+    && chmod +x /usr/local/bin/composer
+----
+
+[[image-couches]]
+== Explication couche par couche
+
+=== Image de base
+
+`php:5.6-fpm` est l'image officielle PHP 5.6 avec PHP-FPM.
+Elle est basée sur **Debian Jessie** (8.x), distribution EOL depuis 2020.
+
+=== Repositories Debian Jessie archivés
+
+Jessie est archivée : les dépôts officiels (`deb.debian.org`) ont été dépubliés.
+Les packages sont encore accessibles via `archive.debian.org`.
+
+Deux problèmes à contourner :
+
+[cols="1,2,2", options="header"]
+|===
+| Problème | Symptôme | Solution
+
+| Dates d'expiration
+| `Release file expired`
+| `Acquire::Check-Valid-Until "false"` dans apt.conf
+
+| Clés GPG expirées
+| `The following signatures were invalid: EXPKEYSIG`
+| `--allow-unauthenticated` lors du `apt-get install`
+|===
+
+=== Extensions PHP compilées
+
+[cols="1,2", options="header"]
+|===
+| Extension | Requise par
+
+| `pdo_mysql`
+| Doctrine DBAL (connexion MySQL)
+
+| `bcmath`
+| php-amqplib (calculs sur grands entiers pour AMQP)
+
+| `sockets`
+| php-amqplib (connexion TCP vers RabbitMQ)
+|===
+
+Extensions **non installées** et raisons :
+
+[cols="1,2", options="header"]
+|===
+| Extension | Raison d'exclusion
+
+| `zip`
+| `libzip-dev` a des dépendances cassées sur Jessie.
+Composer n'en a pas besoin : il utilise le binaire `unzip`.
+
+| `redis` (PECL)
+| Non nécessaire — on utilise `predis/predis` (pure PHP).
+
+| `amqp` (PECL)
+| Non nécessaire — on utilise `php-amqplib` (pure PHP).
+|===
+
+=== php.ini personnalisé
+
+Fichier : `docker/php/php.ini`
+
+[source,ini]
+----
+[Date]
+date.timezone = Europe/Paris
+----
+
+Sans ce fichier, PHP émet un avertissement `date.timezone not set` dans chaque réponse, ce qui corrompt les headers HTTP.
+
+=== Composer 2.2 LTS
+
+[source,dockerfile]
+----
+RUN curl -sS https://getcomposer.org/download/latest-2.2.x/composer.phar \
+       -o /usr/local/bin/composer
+----
+
+Composer 2.2 est la **dernière version supportant PHP 5.3.2+**.
+
+[cols="1,1,1", options="header"]
+|===
+| Version Composer | PHP minimum | Packagist API
+
+| 1.x | 5.3.2+ | v1 (arrêtée sept. 2025)
+| 2.2 LTS | 5.3.2+ | v2 ✓
+| 2.3+ | 7.2+ | v2 ✓
+|===
+
+[[rebuild-image]]
+== Reconstruire l'image
+
+Après toute modification du `Dockerfile` ou de `php.ini` :
+
+[source,bash]
+----
+docker compose build php
+docker compose up -d
+----
+
+[NOTE]
+====
+`docker compose up -d` sans `--build` ne reconstruit pas l'image.
+Si vous modifiez le Dockerfile, le `build` explicite est obligatoire.
+====
+
+[[image-cache-layers]]
+== Couches de cache Docker
+
+L'ordre des couches est optimisé pour le cache Docker :
+
+. `apt-get` (change rarement) → couche stable en cache.
+. `docker-php-ext-install` (change si nouvelles extensions) → couche stable.
+. `COPY php.ini` (peut changer) → couche invalidée si le fichier change.
+. Installation Composer (URL fixe à une version) → couche stable.
+
+Si vous ajoutez une extension PHP, placez-la dans le `docker-php-ext-install` existant et reconstruisez.

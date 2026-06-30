@@ -1,0 +1,221 @@
+[[gotchas]]
+= Pièges et compatibilité PHP 5.6 / Symfony 2.8
+
+Ce chapitre recense les incompatibilités, régressions et comportements surprenants
+rencontrés lors du développement de Specimen 56. À lire avant toute contribution.
+
+[[gotcha-annotation-registry]]
+== AnnotationRegistry obligatoire
+
+.Problème
+Doctrine Annotations ne peut pas résoudre ses propres annotations (`@ORM\Entity`, etc.)
+sans que l'autoloader PHP soit enregistré.
+
+.Règle
+[source,php]
+----
+// Doit être présent dans web/app.php ET app/console, juste après require autoload.php
+\Doctrine\Common\Annotations\AnnotationRegistry::registerLoader('class_exists');
+----
+
+Oublier cette ligne sur l'un des deux fichiers provoque une `AnnotationException` en production.
+
+[[gotcha-doctrine-count]]
+== Doctrine 2.5 : pas de ->count() sur les repositories
+
+.Problème
+`EntityRepository::count(array $criteria)` n'existe qu'en Doctrine ORM 2.6+.
+Notre projet cible Doctrine ~2.5 (installé en 2.5.14).
+
+.Règle
+[source,php]
+----
+// INTERDIT (Doctrine 2.6+)
+$nb = $em->getRepository('AppBundle:Customer')->count(array());
+
+// CORRECT (Doctrine 2.5)
+$nb = $em->createQuery('SELECT COUNT(c.id) FROM AppBundle:Customer c')
+         ->getSingleScalarResult();
+----
+
+[[gotcha-choices-symfony28]]
+== Symfony 2.8 : convention des choices inversée par rapport à Symfony 3+
+
+.Problème
+Le type `choice` en Symfony 2.8 (sans `choices_as_values: true`) utilise un format
+**clé = valeur soumise, valeur = label affiché** — l'inverse de Symfony 3+.
+
+.Règle
+[source,php]
+----
+// CORRECT pour Symfony 2.8 : clé = valeur stockée, valeur = label
+'choices' => array(
+    'mobile' => 'Mobile',  // <option value="mobile">Mobile</option>
+    'box'    => 'Box',
+    'fixe'   => 'Fixe',
+)
+
+// INCORRECT (Symfony 3+ avec choices_as_values)
+'choices' => array(
+    'Mobile' => 'mobile',
+)
+----
+
+.Vérification
+Inspecter le HTML généré par le formulaire :
+[source,html]
+----
+<!-- Attendu -->
+<option value="mobile">Mobile</option>
+<!-- Si value="Mobile" et texte="mobile" → les clés/valeurs sont inversées -->
+----
+
+[[gotcha-form-types-string]]
+== Symfony 2.8 : types de formulaire en string, pas en FQCN
+
+.Problème
+En Symfony 3+, les types de formulaire sont référencés par leur classe PHP (FQCN).
+En Symfony 2.8, c'est l'alias string qui est utilisé.
+
+.Règle
+[source,php]
+----
+// CORRECT Symfony 2.8
+$builder->add('name', 'text');
+$builder->add('offer', 'entity', array('class' => 'AppBundle:Offer'));
+$this->createForm(new OfferType(), $offer);
+
+// INTERDIT dans ce projet (Symfony 3+)
+use Symfony\Component\Form\Extension\Core\Type\TextType;
+$builder->add('name', TextType::class);
+$this->createForm(OfferType::class, $offer);
+----
+
+[[gotcha-php56-syntax]]
+== Syntaxes PHP 7+ interdites
+
+.Opérateur null coalescing `??`
+[source,php]
+----
+// INTERDIT — PHP 7.0+
+$val = $a ?? 'default';
+// CORRECT — PHP 5.6
+$val = isset($a) ? $a : 'default';
+----
+
+.Array destructuring avec []
+[source,php]
+----
+// INTERDIT — PHP 7.1+
+[$a, $b] = array(1, 2);
+foreach ($data as [$name, $price]) { }
+// CORRECT — PHP 5.6
+list($a, $b) = array(1, 2);
+foreach ($data as $row) { $name = $row[0]; $price = $row[1]; }
+----
+
+.Declare strict_types
+[source,php]
+----
+// INTERDIT — PHP 7.0+
+declare(strict_types=1);
+----
+
+.Nullable types et return types
+[source,php]
+----
+// INTERDIT — PHP 7.0+
+function foo(int $x): string { }
+function bar(): ?string { }
+// CORRECT — PHP 5.6
+function foo($x) { }
+----
+
+[[gotcha-decimal-string]]
+== Doctrine : DECIMAL retourné comme string par PDO
+
+.Problème
+Un champ `@ORM\Column(type="decimal")` est stocké en `DECIMAL(8,2)` SQL.
+PDO retourne les valeurs DECIMAL comme des chaînes PHP (`"19.99"` et non `19.99`).
+
+.Impact
+* Comparaisons numériques PHP peuvent échouer silencieusement.
+* Indexation Elasticsearch : sans cast, le champ `price` serait indexé comme string, cassant les requêtes de range.
+
+.Règle
+[source,php]
+----
+// OBLIGATOIRE lors de l'indexation ES
+'price' => (float) $offer->getPrice(),
+
+// En template Twig, le filtre number_format gère correctement les strings numériques
+{{ offer.price|number_format(2, ',', ' ') }}  {# OK sans cast #}
+----
+
+[[gotcha-serialize-doctrine]]
+== Sérialisation PHP d'entités Doctrine proxies
+
+.Problème
+Les entités chargées par Doctrine sont en réalité des **classes proxy** (sous-classes générées
+dans `app/cache/prod/doctrine/orm/Proxies/`).
+`serialize()` sérialise le proxy, pas l'entité brute.
+`unserialize()` tentera de reconstruire le proxy, ce qui nécessite que les fichiers proxy existent.
+
+.Impact
+Après un `rm -rf app/cache/prod`, les fichiers proxy sont supprimés.
+Un `unserialize()` depuis Redis pourrait échouer ou produire des objets invalides.
+
+.Solution opérationnelle
+[source,bash]
+----
+# Vider le cache Redis en même temps que le cache Symfony
+docker compose exec redis redis-cli DEL offers:list
+rm -rf app/cache/prod
+docker compose exec php chmod -R 777 app/cache app/logs
+----
+
+[[gotcha-nginx-dns]]
+== nginx 1.10 : résolution DNS statique des upstreams
+
+.Problème
+nginx 1.10 résout les hostnames de `proxy_pass` et `fastcgi_pass` au démarrage uniquement.
+Un upstream déclaré directement (`fastcgi_pass php:9000`) est résolu une seule fois.
+Si `php` n'est pas encore enregistré dans le DNS Docker, nginx échoue.
+
+.Solution appliquée
+[source,nginx]
+----
+resolver 127.0.0.11 valid=5s;
+set $php_upstream php:9000;
+fastcgi_pass $php_upstream;
+----
+
+La variable force nginx à résoudre le hostname à chaque requête via le résolveur Docker.
+
+[[gotcha-composer-version]]
+== Composer : seule la branche 2.2.x supporte PHP 5.6 et Packagist
+
+.Contexte
+* Composer 1.x : fin de vie, Packagist API v1 arrêtée en septembre 2025.
+* Composer 2.2 : branche LTS, supporte PHP ≥ 5.3.2, Packagist API v2. ✓
+* Composer 2.3+ : requiert PHP ≥ 7.2.
+
+.Règle
+Toujours installer Composer via l'URL versionnée :
+[source,dockerfile]
+----
+https://getcomposer.org/download/latest-2.2.x/composer.phar
+----
+
+Ne jamais utiliser `https://getcomposer.org/composer.phar` (pointe vers la dernière version, actuellement 2.8+).
+
+[[gotcha-twig-boolean]]
+== Twig : isActive() et accès aux booléens
+
+Symfony PropertyAccessor tente les accesseurs dans cet ordre pour la propriété `active` :
+
+. `getActive()` → non défini dans `Offer`
+. `isActive()` → défini ✓
+. `hasActive()` → non défini
+
+Donc `{{ offer.active }}` dans Twig appelle bien `isActive()`. Attention à toujours nommer les getters de booléens avec le préfixe `is` (pas `get`) pour que Twig les découvre correctement.

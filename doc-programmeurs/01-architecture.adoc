@@ -1,0 +1,142 @@
+[[architecture]]
+= Architecture
+
+[[vue-ensemble]]
+== Vue d'ensemble
+
+Specimen 56 est une application web MVC construite sur **Symfony 2.8 Standard Edition**.
+Elle suit le pattern classique Request → Router → Controller → Service/Repository → Template → Response, enrichi de trois services tiers pour le cache, la messagerie et la recherche.
+
+----
+  Navigateur
+      │  HTTP
+      ▼
+  nginx:1.10                   ← reverse proxy / serveur statique
+      │  FastCGI (port 9000)
+      ▼
+  PHP-FPM 5.6                  ← moteur d'exécution
+      │
+      ├── Symfony 2.8 Kernel
+      │       ├── Router          (app/config/routing.yml)
+      │       ├── Controllers     (src/AppBundle/Controller/)
+      │       ├── Doctrine ORM    (src/AppBundle/Entity/)
+      │       ├── Forms           (src/AppBundle/Form/)
+      │       └── Twig            (src/AppBundle/Resources/views/)
+      │
+      ├── MySQL 5.7              ← persistance principale
+      ├── Redis 3.0              ← cache listing offres (TTL 60s)
+      ├── RabbitMQ 3.6           ← événements asynchrones
+      └── Elasticsearch 2.4     ← index recherche plein texte
+----
+
+[[flux-requete]]
+== Flux d'une requête HTTP
+
+.Requête GET /offers
+. nginx reçoit la requête sur le port 80 (mappé 8080 sur l'hôte).
+. La directive `try_files` ne trouve pas de fichier statique → passe à `app.php`.
+. `app.php` instancie le `AppKernel` en mode `prod`.
+. Le router Symfony résout `/offers` → `AppBundle:Offer:index` → `OfferController::indexAction()`.
+. Le contrôleur interroge Redis (clé `offers:list`).
+  * Cache *hit* → désérialise et retourne.
+  * Cache *miss* → requête Doctrine SQL → sérialise → stocke dans Redis TTL 60s.
+. Twig rend `AppBundle:Offer:index.html.twig`.
+. Symfony construit la réponse HTTP 200.
+. nginx retransmet au navigateur.
+
+.Requête POST /offers/new (création)
+. `OfferController::newAction()` reçoit la requête.
+. Symfony instancie un `Offer` vide et un formulaire `OfferType`.
+. `$form->handleRequest($request)` lie les données POST à l'entité.
+. `$form->isValid()` valide (type, champs requis, format).
+. Doctrine `persist()` + `flush()` → INSERT en MySQL.
+. Invalidation du cache Redis (`DEL offers:list`).
+. Indexation dans Elasticsearch (`index()` sur l'index `specimen56`).
+. Redirection 302 vers `/offers/{id}`.
+
+[[couches]]
+== Couches applicatives
+
+[cols="1,2,3", options="header"]
+|===
+| Couche | Classe / Fichier | Rôle
+
+| *Kernel*
+| `app/AppKernel.php`
+| Enregistre les bundles, configure l'environnement.
+
+| *Configuration*
+| `app/config/config.yml`
+| Framework, Doctrine, sessions.
+
+| *Routing*
+| `app/config/routing.yml`
+| Table de dispatch URL → contrôleur.
+
+| *Contrôleurs*
+| `src/AppBundle/Controller/`
+| Logique métier, appels aux services.
+
+| *Entités*
+| `src/AppBundle/Entity/`
+| Modèle de données Doctrine ORM.
+
+| *Formulaires*
+| `src/AppBundle/Form/`
+| Définition et validation des formulaires.
+
+| *Templates*
+| `src/AppBundle/Resources/views/`
+| Rendu HTML Twig.
+
+| *Fixtures*
+| `src/AppBundle/DataFixtures/ORM/`
+| Données de démonstration.
+
+| *Commandes*
+| `src/AppBundle/Command/`
+| CLI Symfony (`app/console`).
+|===
+
+[[bundles]]
+== Bundles enregistrés
+
+Déclarés dans `app/AppKernel.php` :
+
+[source,php]
+----
+new Symfony\Bundle\FrameworkBundle\FrameworkBundle(),  // noyau Symfony
+new Symfony\Bundle\TwigBundle\TwigBundle(),            // moteur de templates
+new Doctrine\Bundle\DoctrineBundle\DoctrineBundle(),   // ORM MySQL
+new Doctrine\Bundle\FixturesBundle\DoctrineFixturesBundle(), // fixtures
+new AppBundle\AppBundle(),                             // code applicatif
+----
+
+Bundles absents volontairement : SecurityBundle (pas d'auth), MonologBundle (logs simplifiés), SwiftmailerBundle (pas d'email).
+
+[[point-entree]]
+== Point d'entrée : web/app.php
+
+[source,php]
+----
+$loader = require __DIR__ . '/../vendor/autoload.php';
+
+// Obligatoire en Symfony 2.8 + Doctrine Annotations : enregistre
+// l'autoloader comme résolveur d'annotations.
+\Doctrine\Common\Annotations\AnnotationRegistry::registerLoader('class_exists');
+
+require_once __DIR__ . '/../app/AppKernel.php';
+$kernel = new AppKernel('prod', false);  // env=prod, debug=false
+$kernel->loadClassCache();
+$request  = Request::createFromGlobals();
+$response = $kernel->handle($request);
+$response->send();
+$kernel->terminate($request, $response);
+----
+
+[WARNING]
+====
+`AnnotationRegistry::registerLoader('class_exists')` doit être appelé **avant** toute utilisation des annotations Doctrine.
+Son absence provoque `AnnotationException: @ORM\Entity could not be found`.
+Il doit être présent dans `web/app.php` ET dans `app/console`.
+====

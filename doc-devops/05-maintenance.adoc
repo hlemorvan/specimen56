@@ -1,0 +1,235 @@
+[[maintenance]]
+= Maintenance
+
+[[maintenance-bdd]]
+== Base de données MySQL
+
+=== Sauvegarder la base
+
+[source,bash]
+----
+# Dump complet avec structure et données
+docker compose exec mysql mysqldump -uroot -proot specimen > backup_$(date +%Y%m%d_%H%M).sql
+
+# Dump des données uniquement (sans CREATE TABLE)
+docker compose exec mysql mysqldump -uroot -proot --no-create-info specimen > data_$(date +%Y%m%d).sql
+----
+
+=== Restaurer une sauvegarde
+
+[source,bash]
+----
+# Restaurer depuis un fichier SQL sur l'hôte
+docker compose exec -T mysql mysql -uroot -proot specimen < backup_20260630_0900.sql
+----
+
+=== Vérifier l'intégrité
+
+[source,bash]
+----
+# Compter les enregistrements par table
+docker compose exec mysql mysql -uroot -proot specimen -e "
+SELECT 'customer'     AS tbl, COUNT(*) AS nb FROM customer
+UNION SELECT 'offer', COUNT(*) FROM offer
+UNION SELECT 'subscription', COUNT(*) FROM subscription;
+"
+
+# Vérifier les clés étrangères orphelines
+docker compose exec mysql mysql -uroot -proot specimen -e "
+SELECT s.id FROM subscription s
+LEFT JOIN customer c ON s.customer_id = c.id
+WHERE c.id IS NULL;
+"
+----
+
+=== Accès direct
+
+[source,bash]
+----
+docker compose exec mysql mysql -uroot -proot specimen
+----
+
+[[maintenance-redis]]
+== Cache Redis
+
+=== Surveiller le cache
+
+[source,bash]
+----
+# Informations générales (mémoire utilisée, connexions, etc.)
+docker compose exec redis redis-cli INFO memory | grep used_memory_human
+
+# Toutes les clés présentes
+docker compose exec redis redis-cli KEYS '*'
+
+# État de la clé de cache des offres
+docker compose exec redis redis-cli TTL offers:list
+# → -2 : clé absente
+# → -1 : clé sans TTL (persistante)
+# → N  : N secondes restantes
+----
+
+=== Invalider le cache manuellement
+
+[source,bash]
+----
+# Supprimer la clé du cache offres
+docker compose exec redis redis-cli DEL offers:list
+
+# Tout vider (DESTRUCTIF — supprime toutes les clés)
+docker compose exec redis redis-cli FLUSHALL
+----
+
+=== Vérifier la disponibilité de Redis
+
+[source,bash]
+----
+docker compose exec redis redis-cli PING
+# → PONG (Redis répond)
+----
+
+[[maintenance-es]]
+== Elasticsearch
+
+=== État du cluster
+
+[source,bash]
+----
+docker compose exec php curl -s http://elasticsearch:9200/_cluster/health | python3 -m json.tool
+# "status": "green" ou "yellow" = OK
+# "status": "red" = problème
+----
+
+=== Statistiques de l'index
+
+[source,bash]
+----
+# Nombre de documents dans l'index specimen56
+docker compose exec php curl -s "http://elasticsearch:9200/specimen56/_count"
+
+# Lister les index
+docker compose exec php curl -s "http://elasticsearch:9200/_cat/indices?v"
+----
+
+=== Ré-indexer toutes les offres
+
+À effectuer après :
+
+* Un rechargement de fixtures (`make fixtures`)
+* Une suppression/recréation de l'index
+* Un redémarrage de l'index ES depuis un état vide
+
+[source,bash]
+----
+make index-offers
+# ou :
+docker compose exec php php app/console app:index-offers --env=prod --no-debug
+----
+
+=== Supprimer et recréer l'index
+
+[source,bash]
+----
+# Supprimer l'index specimen56
+docker compose exec php curl -s -X DELETE http://elasticsearch:9200/specimen56
+
+# Ré-indexer (l'index est créé automatiquement au premier document)
+make index-offers
+----
+
+=== Vérifier un document spécifique
+
+[source,bash]
+----
+# Vérifier que l'offre ID=1 est indexée
+docker compose exec php curl -s http://elasticsearch:9200/specimen56/offer/1
+----
+
+[[maintenance-rabbitmq]]
+== RabbitMQ
+
+image::rabbitmq-queues.png[Queues RabbitMQ, 800]
+
+=== Interface de management
+
+Accessible sur http://localhost:15672/ avec les credentials `guest` / `guest`.
+
+=== CLI de management
+
+[source,bash]
+----
+# Lister les queues avec leur nombre de messages
+docker compose exec rabbitmq rabbitmqctl list_queues name messages consumers
+
+# Lister les exchanges
+docker compose exec rabbitmq rabbitmqctl list_exchanges name type
+
+# Lister les bindings (relations queue ↔ exchange)
+docker compose exec rabbitmq rabbitmqctl list_bindings
+
+# Vider une queue (DESTRUCTIF — messages perdus)
+docker compose exec rabbitmq rabbitmqadmin purge queue name=<queue_name>
+----
+
+=== Consommer les messages manuellement (debug)
+
+[source,bash]
+----
+# Lire le prochain message sans le retirer de la queue (peek)
+docker compose exec rabbitmq rabbitmqadmin get queue=bss.test count=1
+----
+
+[[maintenance-php]]
+== PHP et Symfony
+
+=== Vider le cache Symfony
+
+[source,bash]
+----
+rm -rf app/cache/prod
+docker compose exec php chmod -R 777 app/cache app/logs
+----
+
+=== Vérifier les dépendances installées
+
+[source,bash]
+----
+docker compose exec php composer show | grep -E "symfony|doctrine|predis|elasticsearch|amqp"
+----
+
+=== Vérifier les extensions PHP actives
+
+[source,bash]
+----
+docker compose exec php php -m
+# Extensions attendues : pdo_mysql, bcmath, sockets, json, mbstring, curl
+----
+
+=== Lister les routes Symfony
+
+[source,bash]
+----
+docker compose exec php php app/console debug:router --env=prod
+----
+
+=== Lister les services Symfony
+
+[source,bash]
+----
+docker compose exec php php app/console debug:container --env=prod
+----
+
+[[maintenance-rotation-logs]]
+== Rotation des logs Symfony
+
+Les logs Symfony s'accumulent dans `app/logs/prod.log`.
+En environnement de développement prolongé, ce fichier peut grossir.
+
+[source,bash]
+----
+# Taille actuelle du fichier de log
+ls -lh app/logs/prod.log
+
+# Vider le fichier de log (sans le supprimer)
+docker compose exec php truncate -s 0 app/logs/prod.log
+----

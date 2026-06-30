@@ -1,0 +1,204 @@
+[[operations]]
+= Opérations courantes
+
+[[makefile]]
+== Makefile
+
+Le `Makefile` à la racine du projet centralise les commandes fréquentes.
+
+[source,bash]
+----
+make up            # Démarrer tous les conteneurs en arrière-plan
+make down          # Arrêter et supprimer les conteneurs
+make logs          # Suivre les logs de tous les services (Ctrl+C pour quitter)
+make ps            # Afficher le statut de chaque conteneur
+make shell         # Ouvrir un shell bash dans le conteneur PHP
+make install       # Installer les dépendances Composer + fixer les permissions
+make fixtures      # Réinitialiser la BDD et charger les données de démo
+make index-offers  # Indexer toutes les offres dans Elasticsearch
+----
+
+[[demarrage]]
+== Démarrer l'environnement
+
+=== Premier démarrage
+
+[source,bash]
+----
+# 1. Construire l'image PHP (une seule fois, ou après modification du Dockerfile)
+docker compose build php
+
+# 2. Démarrer tous les services
+docker compose up -d
+
+# 3. Attendre que MySQL soit prêt (~5 secondes)
+docker compose logs mysql | grep "ready for connections"
+
+# 4. Installer les dépendances PHP
+make install
+
+# 5. Créer le schéma et charger les données de démo
+make fixtures
+
+# 6. Indexer les offres dans Elasticsearch
+make index-offers
+
+# 7. Vérifier
+curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/
+# → 200
+----
+
+=== Démarrage normal (après le premier)
+
+[source,bash]
+----
+make up
+# Attendre quelques secondes si MySQL était arrêté
+curl http://localhost:8080/
+----
+
+[[arret]]
+== Arrêter l'environnement
+
+[source,bash]
+----
+# Arrêter les conteneurs (données préservées)
+make down
+# ou : docker compose down
+
+# Arrêter ET supprimer les volumes (données DÉTRUITES)
+docker compose down -v   # ← DESTRUCTIF, ne jamais faire en prod
+----
+
+[[logs]]
+== Consulter les logs
+
+[source,bash]
+----
+# Tous les services (flux continu)
+make logs
+
+# Un seul service
+docker compose logs -f php
+docker compose logs -f nginx
+docker compose logs -f mysql
+
+# Logs Symfony dans le conteneur PHP
+docker compose exec php tail -f app/logs/prod.log
+----
+
+=== Interpréter les logs nginx
+
+[source]
+----
+172.22.0.6 -  30/Jun/2026:08:48:52 +0000 "POST /app.php" 302
+172.22.0.6 -  30/Jun/2026:08:48:52 +0000 "GET /app.php"  200
+----
+
+Les requêtes POST suivies d'un GET 200 correspondent aux soumissions de formulaires réussies (pattern POST-Redirect-GET).
+
+[[cache-symfony]]
+== Gestion du cache Symfony
+
+Le cache compilé se trouve dans `app/cache/prod/`.
+Il doit être rechargé après toute modification de :
+
+* `app/config/config.yml`
+* `app/config/routing.yml`
+* `app/AppKernel.php`
+* Toute classe PHP (contrôleur, entité, service)
+
+[source,bash]
+----
+# Vider le cache (depuis l'hôte, le dossier est monté en bind mount)
+rm -rf app/cache/prod
+
+# Recréer les permissions après suppression
+docker compose exec php chmod -R 777 app/cache app/logs
+----
+
+[WARNING]
+====
+Après `rm -rf app/cache/prod`, la première requête HTTP reconstruira le cache.
+Si PHP-FPM n'a pas les droits d'écriture sur `app/cache/`, une erreur 500 sera retournée.
+Le `chmod 777` ci-dessus est obligatoire.
+====
+
+[[schema-bdd]]
+== Opérations sur le schéma de base de données
+
+[source,bash]
+----
+# Valider la cohérence entités ↔ BDD
+docker compose exec php php app/console doctrine:schema:validate --env=prod --no-debug
+
+# Mettre à jour le schéma sans perdre les données
+docker compose exec php php app/console doctrine:schema:update --force --env=prod --no-debug
+
+# Recréer le schéma depuis zéro (DESTRUCTIF)
+docker compose exec php php app/console doctrine:schema:drop --force --env=prod --no-debug
+docker compose exec php php app/console doctrine:schema:create --env=prod --no-debug
+----
+
+[[fixtures-reload]]
+== Recharger les données de démonstration
+
+[source,bash]
+----
+make fixtures
+# Équivalent à :
+docker compose exec php php app/console doctrine:schema:drop --force --env=prod --no-debug
+docker compose exec php php app/console doctrine:schema:create --env=prod --no-debug
+docker compose exec php php app/console doctrine:fixtures:load --no-interaction --env=prod --no-debug
+docker compose exec php chmod -R 777 app/cache app/logs
+----
+
+[CAUTION]
+====
+`make fixtures` **détruit toutes les données** existantes (clients, offres, abonnements).
+Après fixtures, relancez `make index-offers` pour ré-alimenter l'index Elasticsearch.
+====
+
+[[composer-install]]
+== Installer / mettre à jour les dépendances
+
+[source,bash]
+----
+# Installer depuis composer.lock (recommandé)
+make install
+# ou :
+docker compose exec php composer install --no-interaction
+docker compose exec php chmod -R 777 app/cache app/logs
+
+# Mettre à jour une dépendance spécifique
+docker compose exec php composer update predis/predis --no-interaction
+----
+
+[CAUTION]
+====
+Ne jamais exécuter `composer update` sans spécifier un package en environnement de production.
+Un `composer update` global peut modifier `composer.lock` et introduire des régressions.
+====
+
+[[acces-services]]
+== Accéder directement aux services
+
+[source,bash]
+----
+# Shell MySQL
+docker compose exec mysql mysql -uroot -proot specimen
+
+# CLI Redis
+docker compose exec redis redis-cli
+
+# Shell PHP (pour debug, composer, console)
+make shell
+# puis : php app/console <commande>
+
+# RabbitMQ CLI (dans le conteneur)
+docker compose exec rabbitmq rabbitmqctl list_queues name messages consumers
+docker compose exec rabbitmq rabbitmqctl list_exchanges name type
+
+# Elasticsearch (API REST depuis le conteneur PHP)
+docker compose exec php curl -s http://elasticsearch:9200/_cluster/health
+----

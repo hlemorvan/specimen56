@@ -1,0 +1,201 @@
+[[routing-controllers]]
+= Routing et contrôleurs
+
+[[routing]]
+== Routing
+
+=== Table de routage (app/config/routing.yml)
+
+[source,yaml]
+----
+homepage:          { path: /,                defaults: { _controller: AppBundle:Dashboard:index } }
+offer_list:        { path: /offers,          defaults: { _controller: AppBundle:Offer:index } }
+offer_new:         { path: /offers/new,      defaults: { _controller: AppBundle:Offer:new } }
+offer_show:        { path: /offers/{id},     defaults: { _controller: AppBundle:Offer:show } }
+customer_list:     { path: /customers,       defaults: { _controller: AppBundle:Customer:index } }
+customer_new:      { path: /customers/new,   defaults: { _controller: AppBundle:Customer:new } }
+customer_show:     { path: /customers/{id},  defaults: { _controller: AppBundle:Customer:show } }
+subscription_list: { path: /subscriptions,   defaults: { _controller: AppBundle:Subscription:index } }
+subscription_new:  { path: /subscriptions/new, defaults: { _controller: AppBundle:Subscription:new } }
+search:            { path: /search,          defaults: { _controller: AppBundle:Search:index } }
+----
+
+[IMPORTANT]
+====
+La route `offer_new` (`/offers/new`) doit être déclarée **avant** `offer_show` (`/offers/{id}`).
+Si l'ordre était inversé, Symfony interpréterait `/offers/new` comme une demande d'offre avec `id=new`, ce qui provoquerait une erreur Doctrine.
+====
+
+=== Syntaxe des contrôleurs en Symfony 2.8
+
+Le raccourci `AppBundle:Offer:index` correspond à :
+
+* Bundle : `AppBundle`
+* Contrôleur : `OfferController` (suffixe `Controller` automatique)
+* Action : `indexAction` (suffixe `Action` automatique)
+
+Classe complète : `AppBundle\Controller\OfferController::indexAction()`
+
+=== Génération d'URL dans les contrôleurs
+
+[source,php]
+----
+// Redirection vers une route nommée
+return $this->redirectToRoute('offer_show', array('id' => $offer->getId()));
+
+// Dans un template Twig
+// {{ path('offer_show', {id: offer.id}) }}
+----
+
+[[controllers]]
+== Contrôleurs
+
+Tous les contrôleurs étendent `Symfony\Bundle\FrameworkBundle\Controller\Controller`
+et ont accès aux helpers `$this->getDoctrine()`, `$this->render()`, `$this->redirectToRoute()`, etc.
+
+=== DashboardController
+
+[source,php]
+----
+class DashboardController extends Controller
+{
+    public function indexAction()
+    {
+        $em = $this->getDoctrine()->getManager();
+
+        // Doctrine 2.5 : pas de ->count() sur les repositories
+        // Il faut une requête DQL explicite
+        $countCustomers = $em->createQuery(
+            'SELECT COUNT(c.id) FROM AppBundle:Customer c'
+        )->getSingleScalarResult();
+
+        $lastSubscriptions = $em->getRepository('AppBundle:Subscription')
+            ->findBy(array(), array('startDate' => 'DESC'), 5);
+
+        return $this->render('AppBundle:Dashboard:index.html.twig', array(
+            'total_customers'     => $countCustomers,
+            // ...
+            'last_subscriptions'  => $lastSubscriptions,
+        ));
+    }
+}
+----
+
+[NOTE]
+====
+`EntityRepository::count()` n'existe qu'en Doctrine ORM 2.6+.
+Doctrine 2.5 (notre version) oblige à utiliser `createQuery('SELECT COUNT(...)')->getSingleScalarResult()`.
+====
+
+=== OfferController — avec cache Redis
+
+[source,php]
+----
+class OfferController extends Controller
+{
+    const CACHE_KEY = 'offers:list';
+    const CACHE_TTL = 60;
+
+    private function getRedis()
+    {
+        return new \Predis\Client(array(
+            'scheme' => 'tcp',
+            'host'   => 'redis',
+            'port'   => 6379,
+        ));
+    }
+
+    public function indexAction()
+    {
+        $redis  = $this->getRedis();
+        $cached = $redis->get(self::CACHE_KEY);
+
+        if ($cached !== null) {
+            $offers = unserialize($cached);
+        } else {
+            $offers = $this->getDoctrine()->getRepository('AppBundle:Offer')->findAll();
+            $redis->setex(self::CACHE_KEY, self::CACHE_TTL, serialize($offers));
+        }
+        return $this->render('AppBundle:Offer:index.html.twig', array('offers' => $offers));
+    }
+
+    public function newAction(Request $request)
+    {
+        $offer = new Offer();
+        $form  = $this->createForm(new OfferType(), $offer);
+        $form->handleRequest($request);
+
+        if ($form->isValid()) {
+            $em = $this->getDoctrine()->getManager();
+            $em->persist($offer);
+            $em->flush();
+            $this->getRedis()->del(array(self::CACHE_KEY));  // invalidation cache
+            $this->indexOffer($offer);                        // indexation ES
+            return $this->redirectToRoute('offer_show', array('id' => $offer->getId()));
+        }
+        return $this->render('AppBundle:Offer:new.html.twig', array('form' => $form->createView()));
+    }
+}
+----
+
+=== SubscriptionController — avec RabbitMQ
+
+[source,php]
+----
+private function publishCreatedEvent(Subscription $subscription)
+{
+    try {
+        $conn = new AMQPStreamConnection('rabbitmq', 5672, 'guest', 'guest');
+        $ch   = $conn->channel();
+        $ch->exchange_declare('bss', 'topic', false, true, false);
+        $payload = json_encode(array(
+            'subscription_id' => $subscription->getId(),
+            'customer_id'     => $subscription->getCustomer()->getId(),
+            'offer_id'        => $subscription->getOffer()->getId(),
+            'status'          => $subscription->getStatus(),
+            'start_date'      => $subscription->getStartDate()->format('Y-m-d'),
+        ));
+        $msg = new AMQPMessage(
+            $payload,
+            array('content_type' => 'application/json', 'delivery_mode' => 2)
+        );
+        $ch->basic_publish($msg, 'bss', 'bss.subscription.created');
+        $ch->close();
+        $conn->close();
+    } catch (\Exception $e) {
+        // publication non bloquante — silencieux en cas d'indisponibilité
+    }
+}
+----
+
+`delivery_mode: 2` → message persistant (survit au redémarrage de RabbitMQ).
+
+=== SearchController — AJAX et Elasticsearch
+
+[source,php]
+----
+public function indexAction(Request $request)
+{
+    if ($request->isXmlHttpRequest()) {
+        return new JsonResponse($this->search($request->query->get('q', '')));
+    }
+    return $this->render('AppBundle:Search:index.html.twig');
+}
+----
+
+La détection AJAX se fait via le header `X-Requested-With: XMLHttpRequest`,
+envoyé automatiquement par jQuery `$.getJSON()`.
+
+[[redirectToRoute-note]]
+== Note : redirectToRoute en Symfony 2.8
+
+`$this->redirectToRoute()` est un raccourci disponible depuis Symfony 2.6.
+Il génère une `RedirectResponse` avec le code HTTP 302 par défaut.
+
+[source,php]
+----
+// Équivalent longhand Symfony 2.x
+return new RedirectResponse(
+    $this->generateUrl('offer_show', array('id' => $offer->getId()))
+);
+----
