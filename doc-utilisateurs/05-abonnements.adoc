@@ -1,0 +1,130 @@
+[[abonnements]]
+= Gestion des abonnements
+
+Le module *Abonnements* matérialise la relation commerciale entre un client et une offre.
+Un client peut avoir plusieurs abonnements simultanés (par exemple une Box et un forfait Mobile).
+
+[[abonnements-statuts]]
+== Statuts des abonnements
+
+Chaque abonnement possède un statut parmi trois valeurs possibles :
+
+[cols="1,1,3", options="header"]
+|===
+| Statut | Badge | Signification
+
+| *En attente*
+| Orange (warning)
+| L'abonnement a été enregistré mais n'est pas encore activé.
+État initial typique lors de la souscription.
+
+| *Actif*
+| Vert (success)
+| L'abonnement est en cours. Le client bénéficie du service.
+
+| *Suspendu*
+| Gris (default)
+| L'abonnement est temporairement interrompu (impayé, demande client, etc.).
+|===
+
+[[abonnements-liste]]
+== Consulter la liste des abonnements
+
+Cliquez sur *Abonnements* dans la barre de navigation.
+
+image::abonnements-liste.png[Liste des abonnements, 800]
+
+La liste présente tous les abonnements du plus récent au plus ancien.
+
+[cols="1,4", options="header"]
+|===
+| Colonne | Description
+
+| *Client*
+| Nom complet du client. Cliquable — ouvre la fiche client.
+
+| *Offre*
+| Nom de l'offre souscrite. Cliquable — ouvre la fiche de l'offre.
+
+| *Depuis*
+| Date de début de l'abonnement (format JJ/MM/AAAA).
+
+| *Statut*
+| Badge coloré selon le statut (voir <<abonnements-statuts>>).
+|===
+
+[[abonnements-creation]]
+== Créer un nouvel abonnement
+
+Plusieurs points d'entrée permettent d'accéder au formulaire de création :
+
+* *Bouton + Nouvel abonnement* en haut de la liste des abonnements.
+* *Bouton Souscrire un client* sur la fiche d'une offre.
+* *Bouton + Ajouter* dans le panneau abonnements d'une fiche client.
+
+image::abonnement-creation.png[Formulaire de création d'abonnement, 800]
+
+[[abonnements-formulaire]]
+=== Remplir le formulaire
+
+.Description des champs
+[cols="1,1,3", options="header"]
+|===
+| Champ | Obligatoire | Description
+
+| *Customer* _(Client)_
+| Oui
+| Sélectionnez le client dans la liste déroulante.
+La liste affiche les clients sous la forme `Prénom Nom`.
+
+| *Offer* _(Offre)_
+| Oui
+| Sélectionnez l'offre dans la liste déroulante.
+La liste affiche toutes les offres du catalogue.
+
+| *Status* _(Statut)_
+| Oui
+| Choisissez le statut initial :
+`En attente` · `Actif` · `Suspendu`.
+Par défaut : `En attente`.
+|===
+
+[NOTE]
+====
+La date de début est automatiquement renseignée à la date et l'heure de création de l'abonnement dans le système.
+====
+
+[[abonnements-valider]]
+=== Valider la création
+
+Cliquez sur *Créer* pour enregistrer l'abonnement.
+
+* En cas de **succès** : vous êtes redirigé vers la liste des abonnements, où le nouvel abonnement apparaît en tête de liste.
+* En cas d'**erreur** : le formulaire reste affiché. Corrigez et re-soumettez.
+
+Cliquez sur *Annuler* pour revenir à la liste sans créer d'abonnement.
+
+[NOTE]
+====
+La création d'un abonnement déclenche automatiquement l'envoi d'un événement `bss.subscription.created` dans la file de messages RabbitMQ.
+Cet événement peut être consommé par des systèmes tiers (facturation, notification client, provisioning réseau).
+Cette opération est transparente pour l'utilisateur et n'allonge pas le temps de réponse.
+====
+
+[[abonnements-exemple]]
+== Exemple de scénario complet
+
+Voici un exemple de flux de travail courant :
+
+. Créez le client depuis le module *Clients* (+Nouveau client).
+. Vérifiez que l'offre souhaitée existe dans le catalogue *Offres*. Si non, créez-la.
+. Depuis la fiche de l'offre, cliquez sur *Souscrire un client*.
+. Sélectionnez le client dans le formulaire et choisissez le statut `En attente`.
+. Validez. L'abonnement apparaît sur la fiche client et dans la liste des abonnements.
+. Lorsque le service est activé côté réseau, modifiez le statut en `Actif` (opération réservée à l'administrateur dans cette version).
+
+[WARNING]
+====
+Il n'existe pas de fonction de modification de statut dans l'interface utilisateur de cette version.
+Pour faire passer un abonnement de `En attente` à `Actif`, contactez l'administrateur technique.
+====

@@ -1,0 +1,165 @@
+[[offres]]
+= Gestion des offres
+
+Le module *Offres* gère le catalogue commercial.
+Chaque offre représente un produit commercialisable (forfait mobile, box internet ou ligne fixe) avec son tarif mensuel.
+
+[[offres-liste]]
+== Consulter le catalogue
+
+Cliquez sur *Offres* dans la barre de navigation.
+
+image::offres-liste.png[Catalogue des offres, 800]
+
+Les offres sont présentées sous forme de **cartes** (trois par ligne).
+Chaque carte affiche :
+
+* Le **nom** de l'offre en titre.
+* Un **badge coloré** indiquant le type (bleu clair pour Mobile, bleu foncé pour Box, gris pour Fixe).
+* La **description** commerciale.
+* Le **prix mensuel** en euros.
+* Un lien *Détail* pour consulter la fiche complète.
+* Si l'offre est inactive, un badge rouge *Inactif* apparaît en pied de carte.
+
+.Types d'offres et codes couleur
+[cols="1,1,2", options="header"]
+|===
+| Type | Couleur du badge | Description
+
+| *Mobile*
+| Bleu clair (info)
+| Forfaits téléphoniques mobiles (voix, SMS, données).
+
+| *Box*
+| Bleu foncé (primary)
+| Offres internet domicile (ADSL, fibre).
+
+| *Fixe*
+| Gris (default)
+| Lignes téléphoniques fixes.
+|===
+
+[NOTE]
+====
+Le catalogue d'offres est mis en **cache Redis** pendant 60 secondes.
+Si vous venez de créer une offre et qu'elle n'apparaît pas immédiatement, patientez quelques secondes et rechargez la page.
+====
+
+[[offres-detail]]
+== Consulter le détail d'une offre
+
+Depuis le catalogue, cliquez sur le bouton *Détail* au bas d'une carte.
+
+image::offre-detail.png[Détail d'une offre, 800]
+
+La fiche d'une offre affiche :
+
+[cols="1,3", options="header"]
+|===
+| Champ | Valeur
+
+| *Type*
+| Badge coloré (Mobile / Box / Fixe).
+
+| *Prix*
+| Montant mensuel en euros, en gras.
+
+| *Description*
+| Texte descriptif de l'offre.
+
+| *Statut*
+| `Active` (vert) ou `Inactive` (rouge).
+|===
+
+Le bouton *Souscrire un client* en bas de la fiche permet d'accéder directement au formulaire de création d'abonnement.
+
+[[offres-creation]]
+== Créer une nouvelle offre
+
+Depuis le catalogue (page *Offres*), cliquez sur le bouton *+ Nouvelle offre* en haut à droite du titre.
+
+image::offre-creation.png[Formulaire de création d'offre, 800]
+
+[[offres-formulaire]]
+=== Remplir le formulaire
+
+.Description des champs
+[cols="1,1,3", options="header"]
+|===
+| Champ | Obligatoire | Description
+
+| *Name* _(Nom)_
+| Oui
+| Nom commercial de l'offre, tel qu'il apparaîtra dans l'interface et sur les fiches clients.
+Exemple : `Forfait Mobile 20 Go`
+
+| *Description*
+| Oui
+| Texte descriptif à destination des opérateurs.
+Peut contenir les caractéristiques techniques ou commerciales.
+Exemple : `Forfait illimité voix + SMS + 20 Go de données`
+
+| *Price* _(Prix)_
+| Oui
+| Montant mensuel en euros, sans le symbole €.
+Utilisez le point comme séparateur décimal.
+Exemple : `19.99`
+
+| *Type*
+| Oui
+| Sélectionnez dans la liste déroulante :
+`Mobile`, `Box` ou `Fixe`.
+
+| *Active* _(Actif)_
+| Non
+| Coché par défaut. Décochez pour créer une offre inactive
+(elle restera visible dans le catalogue mais ne sera pas proposée).
+|===
+
+[[offres-valider]]
+=== Valider la création
+
+Cliquez sur *Créer* pour enregistrer l'offre.
+
+* En cas de **succès** : vous êtes redirigé vers la fiche de l'offre nouvellement créée.
+* En cas d'**erreur de saisie** : le formulaire reste affiché avec les champs problématiques mis en évidence. Aucune donnée n'est perdue — corrigez et re-cliquez sur *Créer*.
+
+Cliquez sur *Annuler* pour revenir au catalogue sans créer d'offre.
+
+[NOTE]
+====
+La création d'une offre déclenche automatiquement deux actions techniques :
+
+1. L'**invalidation du cache Redis** du catalogue (la nouvelle offre sera visible immédiatement).
+2. L'**indexation dans Elasticsearch** (la nouvelle offre sera trouvable via la recherche).
+====
+
+[CAUTION]
+====
+Il n'existe pas de fonction de modification ou de suppression d'offre dans cette version.
+Pour corriger une offre erronée, contactez l'administrateur technique.
+====
+
+[[offres-donnees-exemple]]
+== Exemples d'offres du catalogue
+
+.Catalogue initial (données de démonstration)
+[cols="1,1,1,1", options="header"]
+|===
+| Nom | Type | Prix/mois | Statut
+
+| Forfait Mobile 20 Go
+| Mobile
+| 19,99 €
+| Actif
+
+| Box Internet Fibre
+| Box
+| 29,99 €
+| Actif
+
+| Ligne Fixe Pro
+| Fixe
+| 14,99 €
+| Actif
+|===

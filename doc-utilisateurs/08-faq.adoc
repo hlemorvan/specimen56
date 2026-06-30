@@ -1,0 +1,232 @@
+[[faq]]
+= Foire aux questions (FAQ)
+
+[[faq-generale]]
+== Questions générales
+
+[[faq-connexion]]
+=== Dois-je me connecter avec un identifiant et un mot de passe ?
+
+Non. Dans la version actuelle de Specimen 56, il n'y a pas de gestion des utilisateurs ni d'authentification.
+L'application est accessible directement depuis son URL sans login.
+
+[NOTE]
+====
+Si votre administrateur a configuré un pare-feu ou un reverse-proxy avec authentification HTTP devant l'application, un écran de connexion réseau peut apparaître avant d'accéder à Specimen 56.
+Il s'agit d'une couche de sécurité externe, pas de l'application elle-même.
+====
+
+[[faq-mobile]]
+=== L'application fonctionne-t-elle sur tablette ou smartphone ?
+
+Oui. L'interface est construite avec Bootstrap 3 et s'adapte aux différentes tailles d'écran (design responsive).
+Les fonctionnalités sont identiques sur ordinateur, tablette et smartphone.
+Pour un usage optimal, une largeur d'écran de 768 pixels ou plus est recommandée.
+
+[[faq-impression]]
+=== Puis-je imprimer une fiche client ou une fiche offre ?
+
+Oui, via la fonction d'impression de votre navigateur (Ctrl+P / Cmd+P).
+La mise en page Bootstrap adapte automatiquement le rendu pour l'impression.
+Pour un meilleur résultat, utilisez l'option *Paysage* dans les paramètres d'impression.
+
+[[faq-export]]
+=== Puis-je exporter les données en Excel ou CSV ?
+
+Non, cette fonctionnalité n'est pas disponible dans la version actuelle.
+Contactez l'administrateur technique pour un export direct depuis la base de données.
+
+[[faq-offres]]
+== Questions sur les offres
+
+[[faq-offre-modifier]]
+=== Comment modifier le nom ou le prix d'une offre existante ?
+
+La modification d'offre n'est pas disponible dans l'interface utilisateur de cette version.
+Contactez l'administrateur technique en lui indiquant :
+
+* L'identifiant de l'offre (visible dans l'URL lors de la consultation : `/offers/3` → identifiant 3).
+* Le champ à modifier et la nouvelle valeur.
+
+[[faq-offre-supprimer]]
+=== Comment supprimer une offre du catalogue ?
+
+La suppression d'offre n'est pas disponible dans l'interface utilisateur.
+
+[WARNING]
+====
+Supprimer une offre en base de données est une opération risquée si des abonnements actifs y sont liés.
+L'administrateur devra vérifier les contraintes d'intégrité avant toute suppression.
+====
+
+[[faq-offre-desactiver]]
+=== Comment rendre une offre inactive ?
+
+La modification du statut actif/inactif n'est pas disponible via l'interface dans cette version.
+Contactez l'administrateur technique.
+
+[[faq-offre-invisible]]
+=== J'ai créé une offre mais je ne la vois pas dans le catalogue. Pourquoi ?
+
+Le catalogue d'offres est mis en cache pendant 60 secondes.
+Normalement, le cache est invalidé automatiquement lors de la création.
+Si l'offre reste invisible après quelques secondes, consultez la section <<erreurs-catalogue-perime>>.
+
+[[faq-clients]]
+== Questions sur les clients
+
+[[faq-client-doublon]]
+=== Comment éviter les doublons clients ?
+
+L'application ne bloque pas la création de deux clients avec le même email.
+Avant de créer un nouveau client, effectuez une vérification manuelle dans la liste des clients en parcourant la colonne *Email*.
+
+[[faq-client-modifier]]
+=== Comment corriger une faute de frappe sur le nom d'un client ?
+
+La modification d'une fiche client n'est pas disponible dans l'interface.
+Contactez l'administrateur technique en indiquant l'identifiant du client (visible dans l'URL : `/customers/4`) et la correction à apporter.
+
+[[faq-client-abonnements-multiples]]
+=== Un client peut-il avoir plusieurs abonnements à la même offre ?
+
+Oui, techniquement, rien n'interdit d'associer deux fois le même client à la même offre.
+Ce cas peut se produire lors d'un renouvellement ou d'une réactivation.
+Assurez-vous de vérifier les abonnements existants du client avant d'en créer un nouveau.
+
+[[faq-abonnements]]
+== Questions sur les abonnements
+
+[[faq-abonnement-statut]]
+=== Comment passer un abonnement de "En attente" à "Actif" ?
+
+La modification de statut n'est pas disponible dans l'interface utilisateur de cette version.
+Contactez l'administrateur technique.
+
+[[faq-abonnement-resilie]]
+=== Comment résilier un abonnement ?
+
+Pour suspendre ou clôturer un abonnement, contactez l'administrateur technique qui mettra le statut à `Suspendu` directement en base de données.
+
+[[faq-abonnement-date]]
+=== Puis-je choisir la date de début d'un abonnement ?
+
+Non. La date de début est automatiquement définie à la date et l'heure de création dans le système.
+Si vous avez besoin d'une date différente (rétroactive ou future), contactez l'administrateur technique.
+
+[[faq-recherche]]
+== Questions sur la recherche
+
+[[faq-recherche-clients]]
+=== La recherche fonctionne-t-elle sur les clients ou les abonnements ?
+
+Non. La recherche porte uniquement sur le **catalogue d'offres** (nom et description).
+Pour trouver un client, utilisez la liste *Clients* et parcourez les colonnes Nom ou Email.
+
+[[faq-recherche-accents]]
+=== La recherche tient-elle compte des accents ?
+
+Elasticsearch normalise les termes de recherche : les accents sont généralement ignorés.
+Vous pouvez donc chercher `telecom` et trouver des résultats contenant `télécoms`.
+
+[[faq-recherche-lente]]
+=== La liste de résultats met du temps à apparaître. Est-ce normal ?
+
+Un délai de 300 millisecondes est intentionnellement introduit entre la saisie et l'envoi de la requête (technique dite de « debounce »).
+Ce délai évite d'envoyer une requête par touche frappée et améliore les performances.
+
+Si les résultats tardent davantage (plus de 2 à 3 secondes), il peut s'agir d'un problème de performance sur le serveur Elasticsearch.
+Contactez l'administrateur.
+
+[[faq-technique]]
+== Questions techniques
+
+[[faq-stack]]
+=== Quelle est la stack technique de Specimen 56 ?
+
+[cols="1,2", options="header"]
+|===
+| Composant | Version
+
+| PHP
+| 5.6-fpm (Debian Jessie)
+
+| Framework PHP
+| Symfony 2.8
+
+| ORM
+| Doctrine 2.5
+
+| Templates
+| Twig 1.x
+
+| Base de données
+| MySQL 5.7
+
+| Cache
+| Redis 3.0
+
+| File de messages
+| RabbitMQ 3.6
+
+| Moteur de recherche
+| Elasticsearch 2.4
+
+| Frontend
+| jQuery 1.12.4 + Bootstrap 3.3.7
+
+| Serveur web
+| nginx 1.10
+
+| Infrastructure
+| Docker Compose
+|===
+
+[[faq-sauvegardes]]
+=== Les données sont-elles sauvegardées automatiquement ?
+
+Non. Dans l'environnement Docker de développement, les données MySQL sont stockées dans un volume Docker nommé `mysql_data`.
+Ce volume persiste tant que la commande `docker compose down -v` n'est pas exécutée.
+
+[CAUTION]
+====
+`docker compose down -v` supprime tous les volumes, y compris `mysql_data`.
+Cela efface l'ensemble des données de la base.
+N'utilisez jamais `-v` en production ou sur un environnement contenant des données importantes.
+====
+
+[[faq-reinit]]
+=== Comment réinitialiser la base de données avec les données de démonstration ?
+
+[source,bash]
+----
+make fixtures
+----
+
+[CAUTION]
+====
+Cette commande **supprime toutes les données** (clients, offres, abonnements) et recharge uniquement les données de démonstration.
+Après exécution, re-indexez les offres dans Elasticsearch :
+
+[source,bash]
+----
+make index-offers
+----
+====
+
+[[faq-url-locale]]
+=== Quelle est l'URL de l'application en local ?
+
+[cols="1,2", options="header"]
+|===
+| Service | URL
+
+| Application web
+| http://localhost:8080/
+
+| Console RabbitMQ
+| http://localhost:15672/ (user: guest / password: guest)
+
+| Elasticsearch (API)
+| Non exposé en dehors du réseau Docker dans la configuration standard.
+|===

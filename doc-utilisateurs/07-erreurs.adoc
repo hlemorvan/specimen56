@@ -1,0 +1,203 @@
+[[erreurs]]
+= Erreurs et résolution de problèmes
+
+Ce chapitre décrit les messages d'erreur les plus courants rencontrés dans Specimen 56 et explique comment les résoudre.
+
+[[erreurs-404]]
+== Erreur 404 — Page introuvable
+
+image::erreur-404.png[Page d'erreur 404, 800]
+
+.Symptôme
+L'écran affiche :
+
+[source]
+----
+An Error Occurred: Not Found
+The server returned a "404 Not Found".
+----
+
+.Causes possibles
+[cols="1,3", options="header"]
+|===
+| Cause | Explication
+
+| L'identifiant dans l'URL n'existe pas
+| Vous avez accédé à `/offers/999` mais l'offre n°999 n'existe pas en base.
+
+| Lien copié depuis un environnement différent
+| L'identifiant d'une entité varie d'un environnement à l'autre (recette ≠ production).
+
+| L'entité a été supprimée
+| La fiche existe mais a été supprimée par un administrateur technique.
+|===
+
+.Résolution
+. Retournez à la liste correspondante (Offres / Clients / Abonnements) via la barre de navigation.
+. Recherchez l'élément souhaité depuis la liste.
+. Si l'élément a disparu, contactez l'administrateur pour vérifier l'état de la base de données.
+
+[[erreurs-500]]
+== Erreur 500 — Erreur interne du serveur
+
+.Symptôme
+L'écran affiche :
+
+[source]
+----
+An Error Occurred: Internal Server Error
+The server returned a "500 Internal Server Error".
+----
+
+.Causes possibles
+[cols="1,3", options="header"]
+|===
+| Cause | Explication
+
+| Base de données inaccessible
+| Le conteneur MySQL est arrêté ou le réseau Docker est défaillant.
+
+| Cache Symfony corrompu
+| Le répertoire `app/cache/prod` contient des fichiers de cache incohérents.
+
+| Erreur de configuration
+| Un fichier de configuration a été modifié incorrectement.
+|===
+
+.Résolution
+. Rechargez la page (F5) — si l'erreur était transitoire, cela suffit.
+. Si l'erreur persiste, contactez l'administrateur en lui communiquant :
+** L'URL exacte qui produit l'erreur.
+** L'heure à laquelle l'erreur s'est produite.
+** Les étapes que vous effectuiez avant l'erreur.
+
+.Actions réservées à l'administrateur
+[source,bash]
+----
+# Vider le cache Symfony
+docker compose exec php rm -rf app/cache/prod
+docker compose exec php chmod -R 777 app/cache app/logs
+
+# Vérifier l'état des services
+docker compose ps
+
+# Relancer tous les services
+docker compose down && docker compose up -d
+----
+
+[[erreurs-formulaire]]
+== Formulaire refusé — champ invalide
+
+.Symptôme
+Après avoir cliqué sur *Créer*, le formulaire reste affiché sans message d'erreur visible — aucune redirection n'a lieu.
+
+.Causes possibles
+[cols="1,3", options="header"]
+|===
+| Cause | Explication
+
+| Champ obligatoire vide
+| Un champ marqué comme requis (astérisque rouge) a été laissé vide.
+Le navigateur signale généralement ce type d'erreur avec une bulle.
+
+| Format d'email invalide
+| Le champ Email contient une valeur qui n'est pas une adresse valide.
+Exemple : `jean dupont` au lieu de `jean.dupont@example.com`
+
+| Prix invalide
+| Le champ Prix contient des caractères non numériques ou une virgule au lieu d'un point.
+Exemple : `29,99` doit être saisi `29.99`
+|===
+
+.Résolution
+. Vérifiez que tous les champs obligatoires (marqués avec une astérisque) sont remplis.
+. Pour le champ Prix, utilisez le **point** comme séparateur décimal (ex : `19.99`, pas `19,99`).
+. Pour l'Email, vérifiez le format `utilisateur@domaine.extension`.
+. Corrigez les champs concernés et cliquez à nouveau sur *Créer*.
+
+[[erreurs-catalogue-perime]]
+== L'offre créée n'apparaît pas dans le catalogue
+
+.Symptôme
+Vous venez de créer une offre. Vous revenez sur la liste des offres mais la nouvelle offre n'est pas visible.
+
+.Cause
+Le catalogue d'offres est mis en cache Redis pendant **60 secondes**.
+Pendant cette fenêtre, la version précédente du catalogue peut être affichée.
+
+NOTE: Ce comportement ne devrait pas se produire dans la version actuelle — le cache est invalidé automatiquement lors de la création d'une offre. Si vous le constatez, c'est un incident.
+
+.Résolution
+. Patientez 60 secondes et rechargez la page.
+. Si l'offre n'apparaît toujours pas, contactez l'administrateur pour qu'il purge manuellement le cache Redis :
++
+[source,bash]
+----
+docker compose exec redis redis-cli DEL offers:list
+----
+
+[[erreurs-recherche-vide]]
+== La recherche ne retourne aucun résultat
+
+.Symptôme
+Vous tapez un terme de recherche et le message `Aucun résultat.` s'affiche, alors que des offres correspondantes existent dans le catalogue.
+
+.Causes possibles
+[cols="1,3", options="header"]
+|===
+| Cause | Explication
+
+| L'index Elasticsearch est vide
+| Les offres n'ont pas été indexées dans Elasticsearch.
+Cela peut arriver après un rechargement de la base de données (fixtures) sans ré-indexation.
+
+| Terme de recherche trop court
+| La recherche nécessite au minimum 2 caractères.
+
+| Terme exact non présent
+| Elasticsearch cherche des correspondances dans le nom ET la description.
+Si ni l'un ni l'autre ne contient le terme exact, le résultat est vide.
+|===
+
+.Résolution
+. Essayez un terme plus général (ex : `mobile` au lieu de `forfait 4G pro`).
+. Si toutes les recherches retournent vide, contactez l'administrateur pour ré-indexer les offres :
++
+[source,bash]
+----
+docker compose exec php php app/console app:index-offers --env=prod --no-debug
+# ou via le Makefile :
+make index-offers
+----
+
+[[erreurs-rabbitmq]]
+== Événement non reçu dans la file RabbitMQ
+
+.Symptôme
+Après la création d'un abonnement, le système tiers consommateur de messages (facturation, provisioning) n'a pas reçu l'événement.
+
+.Cause probable
+Le conteneur RabbitMQ était temporairement inaccessible lors de la création de l'abonnement.
+
+NOTE: L'application gère cet incident silencieusement — la création de l'abonnement n'est pas bloquée si RabbitMQ est indisponible.
+
+.Résolution
+. Vérifiez l'état de RabbitMQ via la console de management : `http://localhost:15672/` (user: `guest`, password: `guest`).
+. Si RabbitMQ est arrêté, contactez l'administrateur :
++
+[source,bash]
+----
+docker compose up -d rabbitmq
+----
+. Recréez l'abonnement depuis l'interface pour réémettre l'événement.
+
+[[erreurs-contact]]
+== Contacter l'administrateur
+
+Pour tout incident non résolu par ce guide, transmettez les informations suivantes à l'équipe technique :
+
+. L'**URL exacte** de la page concernée.
+. Le **message d'erreur complet** affiché à l'écran (ou une capture d'écran).
+. La **date et l'heure** de l'incident.
+. Le **navigateur et sa version** que vous utilisez.
+. Les **étapes** que vous effectuiez au moment de l'erreur.

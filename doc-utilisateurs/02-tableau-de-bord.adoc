@@ -1,0 +1,105 @@
+[[tableau-de-bord]]
+= Tableau de bord
+
+Le tableau de bord est la page d'accueil de Specimen 56.
+Il offre une vue instantanée de l'activité de la plateforme.
+
+image::dashboard.png[Tableau de bord Specimen 56, 800]
+
+[[compteurs]]
+== Les compteurs d'activité
+
+Trois indicateurs colorés résument l'état du système en temps réel.
+
+image::dashboard.png[Compteurs du tableau de bord, 800]
+
+[cols="1,1,4", options="header"]
+|===
+| Indicateur | Couleur | Contenu
+
+| *Clients*
+| Bleu foncé (primary)
+| Nombre total de clients enregistrés dans la base.
+Cliquer sur *Voir tous* ouvre la liste des clients.
+
+| *Offres*
+| Bleu clair (info)
+| Nombre total d'offres dans le catalogue.
+Cliquer sur *Voir toutes* ouvre le catalogue des offres.
+
+| *Abonnements*
+| Vert (success)
+| Nombre total d'abonnements, tous statuts confondus.
+Cliquer sur *Voir tous* ouvre la liste des abonnements.
+|===
+
+[NOTE]
+====
+Les compteurs sont calculés à chaque chargement de la page directement depuis la base de données.
+Ils reflètent l'état en temps réel, sans délai de cache.
+====
+
+[[derniers-abonnements]]
+== Tableau des derniers abonnements
+
+Sous les compteurs, un tableau liste les cinq abonnements les plus récents, classés du plus récent au plus ancien.
+
+.Colonnes du tableau
+[cols="1,4", options="header"]
+|===
+| Colonne | Description
+
+| *Client*
+| Nom complet du client. Cliquable — ouvre la fiche client.
+
+| *Offre*
+| Nom de l'offre souscrite. Cliquable — ouvre le détail de l'offre.
+
+| *Date*
+| Date de début de l'abonnement (format JJ/MM/AAAA).
+
+| *Statut*
+| Badge coloré indiquant l'état de l'abonnement.
+`Actif` en vert · `En attente` en orange · `Suspendu` en gris.
+|===
+
+.Exemple de tableau tel qu'affiché à l'écran
+[cols="2,2,1,1", options="header"]
+|===
+| Client | Offre | Date | Statut
+
+| Sophie Martin
+| Ligne Fixe Pro
+| 30/06/2026
+| [.label.label-warning]#En attente#
+
+| Jean Dupont
+| Box Internet Fibre
+| 30/06/2026
+| [.label.label-success]#Actif#
+
+| Jean Dupont
+| Forfait Mobile 20 Go
+| 30/06/2026
+| [.label.label-warning]#En attente#
+
+| Jean Dupont
+| Ligne Fixe Pro
+| 30/06/2026
+| [.label.label-default]#Suspendu#
+
+| Sophie Martin
+| Box Internet Fibre
+| 30/06/2026
+| [.label.label-warning]#En attente#
+|===
+
+[[navigation-dashboard]]
+== Naviguer depuis le tableau de bord
+
+Depuis le tableau de bord, vous pouvez :
+
+* Cliquer sur un *Voir tous* pour accéder à la liste complète du module correspondant.
+* Cliquer sur le nom d'un **client** dans le tableau pour ouvrir sa fiche.
+* Cliquer sur le nom d'une **offre** pour consulter son détail.
+* Utiliser la barre de navigation pour accéder directement à n'importe quel module.

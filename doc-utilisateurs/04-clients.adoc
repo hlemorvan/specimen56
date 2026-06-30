@@ -1,0 +1,143 @@
+[[clients]]
+= Gestion des clients
+
+Le module *Clients* centralise les dossiers des abonnés.
+Chaque client peut détenir plusieurs abonnements à des offres différentes.
+
+[[clients-liste]]
+== Consulter la liste des clients
+
+Cliquez sur *Clients* dans la barre de navigation.
+
+image::clients-liste.png[Liste des clients, 800]
+
+La liste présente tous les clients dans un tableau avec les colonnes suivantes :
+
+[cols="1,4", options="header"]
+|===
+| Colonne | Description
+
+| *Nom*
+| Nom complet du client (prénom + nom). Cliquable — ouvre la fiche client.
+
+| *Email*
+| Adresse e-mail de contact.
+
+| *Téléphone*
+| Numéro de téléphone. Affiche `—` si non renseigné.
+
+| *Inscrit le*
+| Date de création de la fiche client dans le système (format JJ/MM/AAAA).
+
+| *Abonnements*
+| Badge affichant le nombre d'abonnements actifs et historiques du client.
+|===
+
+[[clients-detail]]
+== Consulter la fiche d'un client
+
+Cliquez sur le nom d'un client dans la liste.
+
+image::client-detail.png[Fiche client, 800]
+
+La fiche client est divisée en deux panneaux.
+
+=== Panneau gauche — Informations personnelles
+
+[cols="1,3", options="header"]
+|===
+| Champ | Description
+
+| *Nom*
+| Prénom et nom du client.
+
+| *Email*
+| Adresse e-mail.
+
+| *Tél.*
+| Numéro de téléphone. Affiche `—` si non renseigné.
+
+| *Client depuis*
+| Date de création de la fiche.
+|===
+
+=== Panneau droit — Historique des abonnements
+
+Le tableau liste tous les abonnements du client, passés et présents.
+
+[cols="1,4", options="header"]
+|===
+| Colonne | Description
+
+| *Offre*
+| Nom de l'offre souscrite. Cliquable — ouvre la fiche de l'offre.
+
+| *Depuis*
+| Date de début de l'abonnement.
+
+| *Statut*
+| Badge coloré : `Actif` (vert) · `En attente` (orange) · `Suspendu` (gris).
+|===
+
+Si le client n'a aucun abonnement, la ligne `Aucun abonnement` est affichée.
+
+Le bouton *+ Ajouter* en haut du panneau droit permet de créer directement un abonnement pour ce client.
+
+[[clients-creation]]
+== Créer un nouveau client
+
+Depuis la liste (page *Clients*), cliquez sur *+ Nouveau client*.
+
+image::client-creation.png[Formulaire de création de client, 800]
+
+[[clients-formulaire]]
+=== Remplir le formulaire
+
+.Description des champs
+[cols="1,1,3", options="header"]
+|===
+| Champ | Obligatoire | Description
+
+| *First name* _(Prénom)_
+| Oui
+| Prénom du client.
+Exemple : `Jean`
+
+| *Last name* _(Nom)_
+| Oui
+| Nom de famille du client.
+Exemple : `Dupont`
+
+| *Email*
+| Oui
+| Adresse e-mail de contact du client.
+Doit être une adresse valide (format `nom@domaine.fr`).
+Exemple : `jean.dupont@example.com`
+
+| *Phone* _(Téléphone)_
+| Non
+| Numéro de téléphone de contact.
+Peut être saisi avec espaces ou sans.
+Exemple : `06 12 34 56 78`
+|===
+
+[[clients-valider]]
+=== Valider la création
+
+Cliquez sur *Créer* pour enregistrer le client.
+
+* En cas de **succès** : vous êtes redirigé vers la fiche du client nouvellement créé.
+* En cas d'**erreur** : le formulaire reste affiché. Corrigez le(s) champ(s) signalé(s) et re-cliquez sur *Créer*.
+
+Cliquez sur *Annuler* pour revenir à la liste sans créer de client.
+
+[WARNING]
+====
+Vérifiez l'adresse e-mail avant de valider : deux clients peuvent avoir la même adresse sans blocage technique, ce qui peut créer de la confusion dans le suivi des abonnements.
+====
+
+[CAUTION]
+====
+Il n'existe pas de fonction de modification ou suppression de fiche client dans cette version.
+Pour corriger les données d'un client (faute de frappe, changement d'adresse, etc.), contactez l'administrateur technique.
+====

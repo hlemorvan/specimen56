@@ -1,0 +1,49 @@
+= Specimen 56 — Documentation utilisateur
+:doctype: book
+:toc: left
+:toc-title: Table des matières
+:toclevels: 3
+:sectnums:
+:sectnumlevels: 3
+:chapter-label: Chapitre
+:lang: fr
+:encoding: utf-8
+:imagesdir: screenshots
+:icons: font
+:source-highlighter: rouge
+:experimental:
+:revdate: 2026-06-30
+:revnumber: 1.0
+:author: Équipe Specimen 56
+:email: admin@specimen56.local
+:description: Documentation utilisateur du système de gestion BSS (Business Support System) Specimen 56 — plateforme de gestion des offres, clients et abonnements télécoms.
+
+[discrete]
+== À propos de ce document
+
+Ce guide décrit l'utilisation quotidienne de **Specimen 56**, le système de gestion BSS _(Business Support System)_ de la direction des offres et abonnements.
+Il s'adresse aux opérateurs, commerciaux et administrateurs chargés de gérer le catalogue d'offres, les fiches clients et les abonnements.
+
+[NOTE]
+====
+Version de la plateforme documentée : **Specimen 56 v1.0** +
+Stack technique : PHP 5.6 · Symfony 2.8 · MySQL 5.7 · Redis 3 · RabbitMQ 3.6 · Elasticsearch 2.4
+====
+
+'''
+
+include::01-introduction.adoc[]
+
+include::02-tableau-de-bord.adoc[]
+
+include::03-offres.adoc[]
+
+include::04-clients.adoc[]
+
+include::05-abonnements.adoc[]
+
+include::06-recherche.adoc[]
+
+include::07-erreurs.adoc[]
+
+include::08-faq.adoc[]

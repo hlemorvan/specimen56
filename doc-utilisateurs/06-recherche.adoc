@@ -1,0 +1,109 @@
+[[recherche]]
+= Recherche d'offres
+
+Le module *Recherche* permet de retrouver rapidement une offre dans le catalogue grâce à un moteur de recherche plein texte propulsé par **Elasticsearch**.
+
+[[recherche-acces]]
+== Accéder à la recherche
+
+Cliquez sur *Recherche* dans la barre de navigation.
+
+image::recherche.png[Page de recherche, 800]
+
+[[recherche-utilisation]]
+== Effectuer une recherche
+
+. Saisissez votre terme de recherche dans le champ de texte.
+. Les résultats s'affichent **automatiquement** dès que vous avez tapé au moins 2 caractères — il n'est pas nécessaire d'appuyer sur Entrée.
+. Les résultats se mettent à jour en temps réel au fil de la saisie.
+
+.Comportement de la recherche
+[cols="1,4", options="header"]
+|===
+| Situation | Comportement
+
+| Moins de 2 caractères saisis
+| Aucun résultat affiché — la zone de résultats reste vide.
+
+| Aucune correspondance trouvée
+| Message `Aucun résultat.` affiché sous le champ de saisie.
+
+| Correspondances trouvées
+| Liste des offres correspondantes sous forme de liens cliquables.
+|===
+
+[[recherche-resultats]]
+== Lire les résultats
+
+Chaque résultat s'affiche sous la forme d'une ligne contenant :
+
+* Le **nom de l'offre** (en titre cliquable — ouvre la fiche de l'offre).
+* Le **badge de type** (Mobile / Box / Fixe) à droite.
+* Le **prix mensuel** en euros.
+
+Cliquez sur un résultat pour ouvrir la fiche complète de l'offre.
+
+[[recherche-champs]]
+== Champs pris en compte
+
+La recherche porte sur deux champs de chaque offre :
+
+[cols="1,1,3", options="header"]
+|===
+| Champ | Poids | Explication
+
+| *Nom*
+| ×2 (prioritaire)
+| Les offres dont le nom contient le terme recherché remontent en premier.
+
+| *Description*
+| ×1 (standard)
+| Les offres dont la description contient le terme sont également retournées.
+|===
+
+.Exemples de recherches
+[cols="1,3", options="header"]
+|===
+| Terme saisi | Résultats attendus
+
+| `mobile`
+| Toutes les offres de type Mobile (le mot apparaît dans le nom ou la description).
+
+| `fibre`
+| Les offres Box internet fibre (terme présent dans le nom ou la description).
+
+| `fixe`
+| Les offres de type Fixe.
+
+| `20 Go`
+| Le forfait Mobile 20 Go (correspondance sur la description ou le nom).
+
+| `illimité`
+| Les offres dont la description contient le mot `illimité`.
+|===
+
+[NOTE]
+====
+La recherche est **insensible à la casse** : `MOBILE`, `Mobile` et `mobile` donnent les mêmes résultats.
+
+La recherche utilise une analyse linguistique standard : la ponctuation et les mots courants (articles, prépositions) sont ignorés.
+====
+
+[[recherche-nouveautes]]
+== Disponibilité des nouvelles offres
+
+Les offres créées via le formulaire *Nouvelle offre* sont indexées dans Elasticsearch **immédiatement** après leur enregistrement.
+Elles sont donc disponibles dans la recherche dès la validation du formulaire.
+
+[WARNING]
+====
+Si une offre récemment créée n'apparaît pas dans les résultats de recherche, attendez quelques secondes le temps que l'index soit mis à jour, puis réessayez.
+Si le problème persiste, contactez l'administrateur pour relancer la commande de ré-indexation.
+====
+
+[[recherche-limitations]]
+== Limitations connues
+
+* La recherche porte uniquement sur le **catalogue d'offres**. Il n'est pas possible de rechercher un client ou un abonnement depuis cet écran.
+* Les offres **inactives** sont incluses dans les résultats de recherche.
+* La recherche sur des termes très courts (1 caractère) est désactivée pour des raisons de performance.
