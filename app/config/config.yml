@@ -6,6 +6,9 @@ framework:
         handler_id: ~
     templating:
         engines: ['twig']
+    form: ~
+    validation:
+        enable_annotations: true
 
 doctrine:
     dbal:

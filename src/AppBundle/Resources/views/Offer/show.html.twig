@@ -1,0 +1,22 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ offer.name }}{% endblock %}
+{% block body %}
+<ol class="breadcrumb">
+    <li><a href="/offers">Offres</a></li>
+    <li class="active">{{ offer.name }}</li>
+</ol>
+<div class="panel panel-default">
+    <div class="panel-heading"><h3 class="panel-title">{{ offer.name }}</h3></div>
+    <div class="panel-body">
+        <dl class="dl-horizontal">
+            <dt>Type</dt><dd><span class="label label-info">{{ offer.type }}</span></dd>
+            <dt>Prix</dt><dd><strong>{{ offer.price|number_format(2, ',', ' ') }} €/mois</strong></dd>
+            <dt>Description</dt><dd>{{ offer.description }}</dd>
+            <dt>Statut</dt><dd>{% if offer.active %}<span class="label label-success">Active</span>{% else %}<span class="label label-danger">Inactive</span>{% endif %}</dd>
+        </dl>
+    </div>
+    <div class="panel-footer">
+        <a href="/subscriptions/new" class="btn btn-primary btn-sm">Souscrire un client</a>
+    </div>
+</div>
+{% endblock %}

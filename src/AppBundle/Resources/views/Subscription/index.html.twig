@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+{% block title %}Abonnements{% endblock %}
+{% block body %}
+<div class="page-header">
+    <h2>Abonnements <a href="/subscriptions/new" class="btn btn-success btn-sm">+ Nouvel abonnement</a></h2>
+</div>
+<table class="table table-striped table-hover">
+    <thead><tr><th>Client</th><th>Offre</th><th>Depuis</th><th>Statut</th></tr></thead>
+    <tbody>
+    {% for s in subscriptions %}
+    <tr>
+        <td><a href="/customers/{{ s.customer.id }}">{{ s.customer.fullName }}</a></td>
+        <td><a href="/offers/{{ s.offer.id }}">{{ s.offer.name }}</a></td>
+        <td>{{ s.startDate|date('d/m/Y') }}</td>
+        <td>
+            {% if s.status == 'active' %}<span class="label label-success">Actif</span>
+            {% elseif s.status == 'pending' %}<span class="label label-warning">En attente</span>
+            {% else %}<span class="label label-default">Suspendu</span>{% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

@@ -3,19 +3,25 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Specimen 56{% endblock %}</title>
+    <title>{% block title %}Specimen 56{% endblock %} — BSS Télécoms</title>
     <link rel="stylesheet" href="/assets/css/bootstrap.min.css">
     {% block stylesheets %}{% endblock %}
 </head>
 <body>
-<nav class="navbar navbar-default">
+<nav class="navbar navbar-inverse navbar-fixed-top">
     <div class="container">
         <div class="navbar-header">
-            <span class="navbar-brand">Specimen 56 — Stack BSS 2016</span>
+            <a class="navbar-brand" href="/">Specimen 56</a>
         </div>
+        <ul class="nav navbar-nav">
+            <li><a href="/offers">Offres</a></li>
+            <li><a href="/customers">Clients</a></li>
+            <li><a href="/subscriptions">Abonnements</a></li>
+            <li><a href="/search">Recherche</a></li>
+        </ul>
     </div>
 </nav>
-<div class="container" style="margin-top:20px">
+<div class="container" style="margin-top:70px">
     {% block body %}{% endblock %}
 </div>
 <script src="/assets/js/jquery-1.12.4.min.js"></script>

@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+{% block title %}Recherche{% endblock %}
+{% block body %}
+<div class="page-header"><h2>Recherche d'offres</h2></div>
+<div class="input-group input-group-lg">
+    <input type="text" id="search-input" class="form-control" placeholder="Rechercher une offre (ex: fibre, mobile, 20 Go…)">
+    <span class="input-group-addon"><span class="glyphicon glyphicon-search"></span></span>
+</div>
+<div id="search-results" style="margin-top:20px"></div>
+{% endblock %}
+{% block javascripts %}
+<script>
+$(function() {
+    var timer;
+    $('#search-input').on('keyup', function() {
+        clearTimeout(timer);
+        var q = $(this).val();
+        if (q.length < 2) { $('#search-results').html(''); return; }
+        timer = setTimeout(function() {
+            $.getJSON('/search', {q: q}, function(data) {
+                if (!data.length) {
+                    $('#search-results').html('<p class="text-muted">Aucun résultat.</p>');
+                    return;
+                }
+                var html = '<div class="list-group">';
+                $.each(data, function(i, offer) {
+                    var badge = offer.type === 'mobile' ? 'info' : (offer.type === 'box' ? 'primary' : 'default');
+                    html += '<a href="/offers/' + offer.id + '" class="list-group-item">'
+                          + '<span class="label label-' + badge + ' pull-right">' + offer.type + '</span>'
+                          + '<h4 class="list-group-item-heading">' + offer.name + '</h4>'
+                          + '<p class="list-group-item-text">' + offer.price + ' €/mois</p>'
+                          + '</a>';
+                });
+                html += '</div>';
+                $('#search-results').html(html);
+            });
+        }, 300);
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ customer.fullName }}{% endblock %}
+{% block body %}
+<ol class="breadcrumb">
+    <li><a href="/customers">Clients</a></li>
+    <li class="active">{{ customer.fullName }}</li>
+</ol>
+<div class="row">
+    <div class="col-md-4">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">Fiche client</h3></div>
+            <div class="panel-body">
+                <dl class="dl-horizontal">
+                    <dt>Nom</dt><dd>{{ customer.fullName }}</dd>
+                    <dt>Email</dt><dd>{{ customer.email }}</dd>
+                    <dt>Tél.</dt><dd>{{ customer.phone ?: '—' }}</dd>
+                    <dt>Client depuis</dt><dd>{{ customer.createdAt|date('d/m/Y') }}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <h3 class="panel-title">Abonnements <a href="/subscriptions/new" class="btn btn-xs btn-success pull-right">+ Ajouter</a></h3>
+            </div>
+            <table class="table table-condensed">
+                <thead><tr><th>Offre</th><th>Depuis</th><th>Statut</th></tr></thead>
+                <tbody>
+                {% for s in customer.subscriptions %}
+                <tr>
+                    <td><a href="/offers/{{ s.offer.id }}">{{ s.offer.name }}</a></td>
+                    <td>{{ s.startDate|date('d/m/Y') }}</td>
+                    <td>
+                        {% if s.status == 'active' %}<span class="label label-success">Actif</span>
+                        {% elseif s.status == 'pending' %}<span class="label label-warning">En attente</span>
+                        {% else %}<span class="label label-default">Suspendu</span>{% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3" class="text-muted">Aucun abonnement</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

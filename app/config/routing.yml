@@ -1,24 +1,49 @@
 homepage:
     path: /
     defaults:
-        _controller: AppBundle:Default:index
+        _controller: AppBundle:Dashboard:index
 
-doctrine_test:
-    path: /doctrine
+offer_list:
+    path: /offers
     defaults:
-        _controller: AppBundle:Default:doctrine
+        _controller: AppBundle:Offer:index
 
-redis_test:
-    path: /redis
+offer_new:
+    path: /offers/new
     defaults:
-        _controller: AppBundle:Default:redis
+        _controller: AppBundle:Offer:new
 
-rabbitmq_test:
-    path: /rabbitmq
+offer_show:
+    path: /offers/{id}
     defaults:
-        _controller: AppBundle:Default:rabbitmq
+        _controller: AppBundle:Offer:show
 
-elasticsearch_test:
-    path: /elasticsearch
+customer_list:
+    path: /customers
     defaults:
-        _controller: AppBundle:Default:elasticsearch
+        _controller: AppBundle:Customer:index
+
+customer_new:
+    path: /customers/new
+    defaults:
+        _controller: AppBundle:Customer:new
+
+customer_show:
+    path: /customers/{id}
+    defaults:
+        _controller: AppBundle:Customer:show
+
+subscription_list:
+    path: /subscriptions
+    defaults:
+        _controller: AppBundle:Subscription:index
+
+subscription_new:
+    path: /subscriptions/new
+    defaults:
+        _controller: AppBundle:Subscription:new
+
+search:
+    path: /search
+    defaults:
+        _controller: AppBundle:Search:index
